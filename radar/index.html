@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>StormScope Radar</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://mesonet.agron.iastate.edu">
+<link rel="preconnect" href="https://a.basemaps.cartocdn.com">
+<link rel="preconnect" href="https://b.basemaps.cartocdn.com">
+<link rel="preconnect" href="https://api.weather.gov">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -68,6 +72,10 @@ button{cursor:pointer}
 #timeline{flex:1 1 220px;display:flex;flex-direction:column;gap:4px}
 #tlabel{display:flex;justify-content:space-between;font-size:13px}
 #tlabel b{font:600 16px Outfit,sans-serif}
+#prog{height:3px;background:rgba(255,255,255,.1);border-radius:3px;overflow:hidden;transition:opacity .4s}
+#prog i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}
+#ttime.busy::after{content:"";display:inline-block;width:11px;height:11px;margin-left:8px;border:2px solid var(--dim);border-top-color:var(--acc);border-radius:50%;animation:spin .8s linear infinite;vertical-align:-1px}
+@keyframes spin{to{transform:rotate(360deg)}}
 #live{font-size:11px;font-weight:700;padding:1px 7px;border-radius:20px;background:var(--ok);color:#06170f}
 #live.past{background:#33404f;color:var(--dim)}
 #live.fc{background:#7b61ff;color:#fff}
@@ -132,6 +140,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:28px}
   </button>
   <div id="timeline">
     <div id="tlabel"><b id="ttime">--:--</b><span id="live">LIVE</span></div>
+    <div id="prog"><i></i></div>
     <input id="slider" type="range" min="0" max="0" value="0" aria-label="Radar time">
   </div>
   <label class="ctl">Radar
@@ -157,11 +166,11 @@ const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return 
 /* ---------- map ---------- */
 const map=L.map('map',{zoomControl:false,worldCopyJump:true}).setView([38.5,-95.5],5);
 L.control.zoom({position:'bottomright'}).addTo(map);
-L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:18,attribution:'&copy; OpenStreetMap &copy; CARTO | Radar: IEM / NWS, RainViewer | Wx: Open-Meteo'}).addTo(map);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}.png',{subdomains:'abcd',maxZoom:18,attribution:'&copy; OpenStreetMap &copy; CARTO | Radar: IEM / NWS, RainViewer | Wx: Open-Meteo'}).addTo(map);
 map.createPane('radar').style.zIndex=400;
 map.createPane('alerts').style.zIndex=450;
 const lp=map.createPane('labels');lp.style.zIndex=600;lp.style.pointerEvents='none';
-L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:18,pane:'labels'}).addTo(map);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}.png',{subdomains:'abcd',maxZoom:18,pane:'labels'}).addTo(map);
 
 function status(msg,ms){const s=$('status');if(!msg){s.style.display='none';return}s.textContent=msg;s.style.display='block';if(ms)setTimeout(()=>{if(s.textContent===msg)s.style.display='none'},ms)}
 
@@ -171,40 +180,69 @@ const LEG={us:['#04e9e7','#019ff4','#0300f4','#02fd02','#01c501','#008e00','#fdf
 let frames=[],idx=0,playing=false,timer=null,opacity=.8,source=store.get('ss_src')||'us';
 $('src').value=source;
 
-function addFrameLayer(url,opts){return L.tileLayer(url,Object.assign({pane:'radar',opacity:0,maxZoom:18,updateWhenIdle:false,keepBuffer:2},opts)).addTo(map)}
-function clearFrames(){frames.forEach(f=>map.removeLayer(f.layer));frames=[]}
+function lastPast(){for(let i=frames.length-1;i>=0;i--)if(!frames[i].fc)return i;return 0}
+function mkLayer(f){
+  if(f.layer)return f.layer;
+  f.ready=false;
+  const l=f.layer=L.tileLayer(f.url,Object.assign({pane:'radar',opacity:0,maxZoom:18,updateWhenIdle:true,updateWhenZooming:false,keepBuffer:1,crossOrigin:false},f.opts||{}));
+  l.on('loading',()=>{f.ready=false;if(frames[idx]===f)spin(true)});
+  l.on('load',()=>{f.ready=true;if(frames[idx]===f)spin(false)});
+  l.addTo(map);return l;
+}
+function dropLayer(f){if(f.layer){map.removeLayer(f.layer);f.layer=null;f.ready=false}}
+function clearFrames(){frames.forEach(dropLayer);frames=[]}
+function spin(on){$('ttime').classList.toggle('busy',!!on)}
+function prog(n,t){const p=$('prog');if(!t||n>=t){p.style.opacity=0;return}p.style.opacity=1;p.firstElementChild.style.width=(n/t*100)+'%'}
+const waitLoad=(f,ms)=>new Promise(r=>{if(f.ready)return r();const t=setTimeout(r,ms);f.layer.once('load',()=>{clearTimeout(t);r()})});
+
+/* load the frame on screen first, then the rest one at a time (newest first) */
+let gen=0;
+async function preload(){
+  const my=++gen;
+  const cur=frames[idx];if(!cur)return;
+  mkLayer(cur);await waitLoad(cur,8000);
+  const todo=frames.map((f,i)=>i).filter(i=>i!==idx).sort((a,b)=>b-a);
+  let done=1;prog(done,frames.length);
+  for(const i of todo){
+    if(my!==gen)return;
+    const f=frames[i];
+    if(!f.layer){mkLayer(f);await waitLoad(f,6000)}
+    done++;prog(done,frames.length);
+  }
+  prog(0,0);
+}
 
 async function loadRadar(){
-  const keepPlaying=playing;stop();clearFrames();
+  const keepPlaying=playing;stop();clearFrames();gen++;
   $('lgrad').style.background=`linear-gradient(90deg,${LEG[source].join(',')})`;
   try{
     if(source==='us'){
       const base=Math.floor(Date.now()/300000)*300000;
       frames=[50,45,40,35,30,25,20,15,10,5,0].map(m=>({
         t:new Date(base-m*60000-300000),fc:false,
-        layer:addFrameLayer(`https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913${m?'-m'+String(m).padStart(2,'0')+'m':''}/{z}/{x}/{y}.png`,{})
+        url:`https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913${m?'-m'+String(m).padStart(2,'0')+'m':''}/{z}/{x}/{y}.png`
       }));
     }else{
-      status('Loading worldwide radar…');
       const r=await fetch('https://api.rainviewer.com/public/weather-maps.json').then(x=>x.json());
-      const list=[...(r.radar.past||[]),...(r.radar.nowcast||[])];
-      const now=Date.now();
+      const list=[...(r.radar.past||[]),...(r.radar.nowcast||[])],now=Date.now();
       frames=list.map(f=>({t:new Date(f.time*1000),fc:f.time*1000>now,
-        layer:addFrameLayer(`${r.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`,{maxNativeZoom:7})}));
-      status('');
+        url:`${r.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`,opts:{maxNativeZoom:7}}));
     }
   }catch(e){status('Could not load radar right now. Retrying soon…',4000)}
-  const lastPast=Math.max(0,frames.findLastIndex?frames.findLastIndex(f=>!f.fc):frames.length-1);
   $('slider').max=Math.max(0,frames.length-1);
-  show(lastPast);
+  show(lastPast());
+  preload();
   if(keepPlaying)start();
 }
 
 function show(i){
   if(!frames.length)return;
   idx=(i+frames.length)%frames.length;
-  frames.forEach((f,j)=>f.layer.setOpacity(j===idx?opacity:0));
-  const f=frames[idx],last=frames.findLastIndex?frames.findLastIndex(x=>!x.fc):frames.length-1;
+  const f=frames[idx];
+  mkLayer(f);
+  frames.forEach((x,j)=>x.layer&&x.layer.setOpacity(j===idx?opacity:0));
+  spin(!f.ready);
+  const last=lastPast();
   $('slider').value=idx;
   $('ttime').textContent=f.t.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
   const lv=$('live');
@@ -212,9 +250,19 @@ function show(i){
   else if(idx===last){lv.textContent='LIVE';lv.className=''}
   else{const mins=Math.round((frames[last].t-f.t)/60000);lv.textContent=mins+' min ago';lv.className='past'}
 }
-function tick(){show(idx+1);timer=setTimeout(tick,idx===frames.length-1?1600:+$('speed').value)}
+/* skip frames that haven't finished loading so the loop never shows blank radar */
+function tick(){
+  let j=idx;
+  for(let k=0;k<frames.length;k++){j=(j+1)%frames.length;if(frames[j].ready)break}
+  if(frames[j].ready)show(j);
+  timer=setTimeout(tick,idx===frames.length-1?1600:+$('speed').value);
+}
 function start(){if(playing||!frames.length)return;playing=true;$('icoPlay').style.display='none';$('icoPause').style.display='';$('play').setAttribute('aria-label','Pause radar loop');timer=setTimeout(tick,+$('speed').value)}
 function stop(){playing=false;clearTimeout(timer);$('icoPlay').style.display='';$('icoPause').style.display='none';$('play').setAttribute('aria-label','Play radar loop')}
+
+/* when the map moves, only the visible frame refreshes right away; the loop reloads behind it */
+map.on('movestart',()=>{gen++});
+map.on('moveend',()=>{frames.forEach((f,i)=>{if(i!==idx)dropLayer(f)});preload()});
 
 $('play').onclick=()=>playing?stop():start();
 $('slider').oninput=e=>{stop();show(+e.target.value)};
@@ -240,6 +288,7 @@ const ORDER=Object.keys(ACOL);
 const rank=ev=>{const i=ORDER.indexOf(ev);return i<0?999:i};
 const colorOf=ev=>ACOL[ev]||'#9aa7b5';
 const alertLayer=L.layerGroup().addTo(map);
+const alertRender=L.canvas({pane:'alerts',padding:.3});
 const fmt=d=>d?new Date(d).toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'}):'';
 
 function alertBtn(p,i,list){return `<button class="alert" style="--c:${colorOf(p.event)}" data-list="${list}" data-i="${i}"><b>${esc(p.event)}</b><span>${esc(p.areaDesc).slice(0,90)}${p.expires?' · until '+esc(fmt(p.expires)):''}</span></button>`}
@@ -253,7 +302,7 @@ async function loadAlerts(){
     alertLayer.clearLayers();
     [...mapAlerts].reverse().forEach(f=>{
       const c=colorOf(f.properties.event);
-      f._layer=L.geoJSON(f,{pane:'alerts',style:{color:c,weight:2.5,fillColor:c,fillOpacity:.14}}).bindPopup(popupHtml(f.properties)).addTo(alertLayer);
+      f._layer=L.geoJSON(f,{pane:'alerts',renderer:alertRender,style:{color:c,weight:2.5,fillColor:c,fillOpacity:.14}}).bindPopup(popupHtml(f.properties)).addTo(alertLayer);
     });
     $('acount').textContent=mapAlerts.length;
     $('alerts').innerHTML=mapAlerts.length?mapAlerts.slice(0,60).map((f,i)=>alertBtn(f.properties,i,'map')).join(''):'<p class="empty">No storm-based warnings right now.</p>';
@@ -336,7 +385,7 @@ $('infoBtn').onclick=()=>$('panel').classList.toggle('open');
 
 /* ---------- boot ---------- */
 loadRadar();
-loadAlerts();
+setTimeout(loadAlerts,1200);
 const saved=store.get('ss_place');
 if(saved&&typeof saved.lat==='number')setPlace(saved.lat,saved.lon,saved.name,8);
 setInterval(loadRadar,5*60000);
