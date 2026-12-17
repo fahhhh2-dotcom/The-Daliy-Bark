@@ -1,0 +1,666 @@
+// Ping — messages and calls. Uses the same Firebase project as Cast.
+import { firebaseConfig } from './firebase-config.js';
+const FB = 'https://www.gstatic.com/firebasejs/10.12.2/';
+const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun2.l.google.com:19302'] }] };
+
+const $ = i => document.getElementById(i);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const EMO = ['💬', '🎮', '🐶', '🔥', '⚽', '🎵', '📚', '🍕', '🚀', '👻', '🌮', '⭐'];
+const FACES = ['😀', '😎', '🤠', '🥳', '🐶', '🐱', '🦊', '🐸', '🐼', '🦖', '👾', '⚡'];
+const QUICK = ['😀', '😂', '😍', '👍', '🔥', '🎉', '😭', '😎', '🙏', '❤️', '👀', '💀'];
+const TAPS = ['❤️', '👍', '👎', '😂', '‼️', '❓'];
+const SVG_PHONE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 3h3.5l2 5-2.5 1.5a11 11 0 0 0 6.5 6.5L16 13.5l5 2V19a2 2 0 0 1-2 2A17 17 0 0 1 3 5a2 2 0 0 1 2-2z"/></svg>';
+const SVG_VID = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="2.5" y="6" width="13" height="12" rx="3"/><path d="m15.5 10.5 6-3.5v10l-6-3.5z"/></svg>';
+
+let A, F, auth, db;
+const S = {
+  me: null, email: '', users: {}, chats: [], cur: null, msgs: [], unsubMsgs: null, unsubTy: null,
+  q: '', pickEmo: '💬', pickFace: '😀', ctx: null, menuId: null, typers: [], mode: 'person', gPeople: [],
+  pins: load('ping-pins', []), bootT: Date.now(), call: null, seenCalls: new Set(), unsubs: []
+};
+function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } }
+function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)) } catch { } }
+
+/* ---------- helpers ---------- */
+const name = id => id === S.me ? 'You' : (S.users[id]?.name || 'Someone');
+const face = id => S.users[id]?.emoji || '🙂';
+const fmtT = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const dayKey = t => { const d = new Date(t); return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate() };
+const fmtDay = t => { const k = dayKey(t), n = Date.now(); if (k === dayKey(n)) return 'Today'; if (k === dayKey(n - 864e5)) return 'Yesterday'; if (n - t < 6 * 864e5) return new Date(t).toLocaleDateString([], { weekday: 'long' }); return new Date(t).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) };
+const shortT = t => { if (!t) return ''; const k = dayKey(t); if (k === dayKey(Date.now())) return fmtT(t); if (k === dayKey(Date.now() - 864e5)) return 'Yesterday'; if (Date.now() - t < 6 * 864e5) return new Date(t).toLocaleDateString([], { weekday: 'long' }); return new Date(t).toLocaleDateString([], { month: 'numeric', day: 'numeric', year: '2-digit' }) };
+const dur = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+const onlyEmoji = s => !!s && /\p{Extended_Pictographic}/u.test(s) && /^(\p{Extended_Pictographic}|\p{Emoji_Component}|\u200d|\ufe0f|\s)+$/u.test(s) && [...s.replace(/\s/g, '')].length <= 6;
+const safeImg = s => typeof s === 'string' && /^data:image\/(jpeg|png|webp|gif);base64,/.test(s) ? s : '';
+const safeAud = s => typeof s === 'string' && /^data:audio\/[a-z0-9.+-]+(;[a-z0-9=.+-]+)*;base64,/i.test(s) ? s : '';
+const callText = c => c.missed ? `Missed ${c.video ? 'video' : 'voice'} call` : `${c.video ? 'Video' : 'Voice'} call · ${dur(c.dur || 0)}`;
+const preview = m => m.call ? '📞 ' + callText(m.call) : m.audio ? '🎤 Voice message' : m.img ? '📷 Photo' + (m.text ? ': ' + m.text : '') : (m.text || '');
+function toast(t, ms = 3000) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, ms) }
+function banner(t) { const b = $('banner'); b.textContent = t; b.hidden = !t }
+function errMsg(e, what) {
+  if (e?.code === 'permission-denied') return `Couldn't ${what}. If your message has a blocked word, change it and try again.`;
+  if (e?.code === 'unavailable') return `Couldn't ${what} — you look offline.`;
+  return `Couldn't ${what}.`;
+}
+
+/* ---------- email / phone ---------- */
+const normEmail = s => s.trim().toLowerCase();
+const normPhone = s => { let d = s.replace(/\D/g, ''); if (d.length === 10) d = '1' + d; return d };
+const isEmail = s => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim());
+const isPhone = s => s.replace(/\D/g, '').length >= 7 && !/[a-z@]/i.test(s);
+async function sha(s) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('ping-v1:' + s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('') }
+const maskE = e => { const [u, d] = e.split('@'); return (u[0] || '') + '•••@' + d };
+const maskP = p => '•••-•••-' + p.slice(-4);
+async function lookup(q) {
+  q = q.trim(); if (!q) return { err: 'Type an email or phone number.' };
+  let field, h;
+  if (isEmail(q)) { field = 'eh'; h = await sha('e:' + normEmail(q)) }
+  else if (isPhone(q)) { field = 'ph'; h = await sha('p:' + normPhone(q)) }
+  else return { err: "That doesn't look like an email or phone number." };
+  return { ids: Object.keys(S.users).filter(id => id !== S.me && S.users[id][field] === h) };
+}
+
+/* ---------- sounds ---------- */
+function ac() { try { return S.ac || (S.ac = new AudioContext()) } catch { return null } }
+function tone(freqs, len = .18, vol = .06) {
+  const a = ac(); if (!a) return; if (a.state === 'suspended') a.resume().catch(() => { });
+  let t = a.currentTime;
+  for (const f of freqs) { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + len); o.connect(g).connect(a.destination); o.start(t); o.stop(t + len + .02); t += len * .8 }
+}
+const blipSend = () => tone([700, 1300], .12, .05);
+const blipGet = () => tone([1200, 900], .14, .05);
+function ring(kind) {
+  stopRing();
+  const once = () => kind === 'in' ? (tone([880, 660, 880, 660], .22, .09), navigator.vibrate?.([300, 200, 300])) : tone([440, 480], .9, .04);
+  once(); S.ringT = setInterval(once, kind === 'in' ? 2200 : 3000);
+}
+function stopRing() { clearInterval(S.ringT); S.ringT = 0 }
+
+/* ---------- boot ---------- */
+async function boot() {
+  try {
+    const [app, au, fs] = await Promise.all([import(FB + 'firebase-app.js'), import(FB + 'firebase-auth.js'), import(FB + 'firebase-firestore.js')]);
+    A = au; F = fs;
+    const ap = app.initializeApp(firebaseConfig);
+    auth = A.getAuth(ap); db = F.getFirestore(ap);
+  } catch { showSignin("Couldn't load Ping. Check your internet and refresh."); return }
+  try { await A.getRedirectResult(auth) } catch (e) { showSignin('Sign-in failed: ' + (e.code || e.message)) }
+  A.onAuthStateChanged(auth, u => u ? start(u) : showSignin());
+}
+function showSignin(err) {
+  stopAll(); $('app').hidden = true; $('signin').hidden = false;
+  $('siErr').hidden = !err; $('siErr').textContent = err || '';
+}
+$('gSign').addEventListener('click', async () => {
+  ac();
+  if (!A) return;
+  const p = new A.GoogleAuthProvider();
+  try { await A.signInWithPopup(auth, p) }
+  catch (e) {
+    if (['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment', 'auth/cancelled-popup-request'].includes(e?.code)) { try { await A.signInWithRedirect(auth, p) } catch (e2) { showSignin('Sign-in failed: ' + (e2.code || e2.message)) } }
+    else if (e?.code !== 'auth/popup-closed-by-user') showSignin('Sign-in failed: ' + (e.code || e.message));
+  }
+});
+function stopAll() { for (const u of S.unsubs) try { u() } catch { } S.unsubs = []; if (S.unsubMsgs) S.unsubMsgs(); if (S.unsubTy) S.unsubTy(); S.unsubMsgs = S.unsubTy = null }
+
+async function start(u) {
+  stopAll();
+  S.me = u.uid; S.email = u.email || ''; S.gName = u.displayName || '';
+  $('signin').hidden = true; $('app').hidden = false;
+  drawMe(); drawRooms(); drawMsgs();
+  const { collection, query, where, limit, onSnapshot, doc, getDoc } = F;
+  // everyone's public profile (names, pictures, scrambled email/phone for lookup)
+  S.unsubs.push(onSnapshot(query(collection(db, 'pingUsers'), limit(3000)), snap => {
+    const U = {}; snap.forEach(d => { const v = d.data(); if (typeof v.name === 'string') U[d.id] = v });
+    S.users = U; drawMe(); drawRooms(); drawMsgs(false); drawHeader();
+  }, e => banner(e.code === 'permission-denied' ? 'Ping needs its security rules turned on — see ping/SETUP.md.' : 'Could not load people.')));
+  // my chats
+  S.unsubs.push(onSnapshot(query(collection(db, 'pingChats'), where('members', 'array-contains', S.me)), snap => {
+    for (const ch of snap.docChanges()) {
+      const c = ch.doc.data();
+      if (ch.type !== 'removed' && c.lastBy && c.lastBy !== S.me && c.lastT > S.bootT && c.lastT > (S.lastNote?.[ch.doc.id] || 0)) {
+        (S.lastNote ||= {})[ch.doc.id] = c.lastT;
+        const open = ch.doc.id === S.cur && !document.hidden;
+        if (!open) { blipGet(); notify(ch.doc.id, c) }
+      }
+    }
+    S.chats = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(c => Array.isArray(c.members));
+    sortChats(); drawRooms(); drawHeader();
+    if (S.pending && S.chats.some(c => c.id === S.pending)) { const p = S.pending; S.pending = null; openRoom(p) }
+    else if (S.cur && !S.chats.some(c => c.id === S.cur)) { S.cur = null; closeRoom() }
+    if (S.cur) markRead();
+  }, e => banner(e.code === 'permission-denied' ? 'Ping needs its security rules turned on — see ping/SETUP.md.' : 'Could not load chats.')));
+  // incoming calls
+  S.unsubs.push(onSnapshot(query(collection(db, 'pingCalls'), where('to', '==', S.me), where('status', '==', 'ringing')), snap => {
+    snap.forEach(d => { const c = d.data(); if (!S.seenCalls.has(d.id) && Date.now() - (c.t || 0) < 45000) { S.seenCalls.add(d.id); incoming(d.id, c) } });
+  }, () => { }));
+  // first visit: set up profile
+  try {
+    const mine = await getDoc(doc(db, 'pingUsers', S.me));
+    if (!mine.exists()) openProfile(true);
+  } catch (e) { if (e.code === 'permission-denied') banner('Ping needs its security rules turned on — see ping/SETUP.md.') }
+}
+function sortChats() {
+  S.chats.sort((a, b) => (S.pins.includes(b.id) - S.pins.includes(a.id)) || (b.lastT || 0) - (a.lastT || 0));
+}
+function notify(id, c) {
+  document.title = '💬 New message · Ping'; clearTimeout(S.titleT); S.titleT = setTimeout(() => document.title = 'Ping', 6000);
+  if (!document.hidden || !('Notification' in window) || Notification.permission !== 'granted') return;
+  try { const n = new Notification(c.dm ? name(c.lastBy) : `${c.name}`, { body: (c.dm ? '' : name(c.lastBy) + ': ') + (c.last || ''), tag: id }); n.onclick = () => { focus(); openRoom(id); n.close() } } catch { }
+}
+
+/* ---------- conversation list ---------- */
+const chatOf = id => S.chats.find(c => c.id === id);
+const other = c => c.members.find(x => x !== S.me) || S.me;
+const title = c => c.dm ? name(other(c)) : (c.name || 'Group');
+const pic = c => c.dm ? face(other(c)) : (c.emoji || '💬');
+const unread = c => c.id !== S.cur && c.lastT && c.lastBy && c.lastBy !== S.me && c.lastT > (c.read?.[S.me] || 0);
+function drawRooms() {
+  const all = S.chats, list = all.filter(c => !S.q || title(c).toLowerCase().includes(S.q) || (c.last || '').toLowerCase().includes(S.q));
+  const n = all.filter(unread).length; document.title = n ? `(${n}) Ping` : 'Ping';
+  if (!all.length) { $('rooms').innerHTML = '<li class="empty-side">No messages yet.<br>Tap the pencil to text someone by their email or phone number.</li>'; return }
+  $('rooms').innerHTML = list.map(c => `<li><button data-id="${esc(c.id)}" aria-current="${c.id === S.cur}">${unread(c) ? '<span class="unread" aria-label="Unread"></span>' : ''}<span class="av">${esc(pic(c))}</span><span class="txt"><span class="hd"><span class="rn">${S.pins.includes(c.id) ? '<span class="pin">📌 </span>' : ''}${esc(title(c))}</span><span class="rt">${esc(shortT(c.lastT))} ›</span></span><span class="rl">${c.last ? esc((c.lastBy && c.lastBy !== S.me && !c.dm ? name(c.lastBy) + ': ' : '') + c.last) : 'No messages yet'}</span></span></button></li>`).join('') || '<li class="empty-side">No results</li>';
+}
+$('rooms').addEventListener('click', e => { const b = e.target.closest('button[data-id]'); if (b) openRoom(b.dataset.id) });
+$('find').addEventListener('input', e => { S.q = e.target.value.trim().toLowerCase(); drawRooms() });
+
+/* ---------- open chat ---------- */
+function drawHeader() {
+  const c = chatOf(S.cur);
+  if (!c) { $('tAv').textContent = '💬'; $('tName').textContent = 'Ping'; $('tSub').textContent = ''; $('callBtns').hidden = true; return }
+  $('tAv').textContent = pic(c); $('tName').textContent = title(c);
+  $('tSub').textContent = c.dm ? '' : c.members.length + ' people';
+  $('callBtns').hidden = !c.dm;
+}
+function openRoom(id) {
+  const c = chatOf(id); if (!c) return;
+  S.cur = id; $('app').classList.add('chat'); closeMenu(); setCtx(null); stopTyping();
+  drawHeader(); $('msg').disabled = false;
+  if (matchMedia('(min-width:761px)').matches) $('msg').focus();
+  drawRooms();
+  if (S.unsubMsgs) S.unsubMsgs(); if (S.unsubTy) S.unsubTy();
+  S.msgs = []; S.typers = []; drawMsgs();
+  const { collection, query, orderBy, limit, onSnapshot } = F;
+  S.unsubMsgs = onSnapshot(query(collection(db, 'pingChats', id, 'messages'), orderBy('t', 'desc'), limit(300)), snap => {
+    if (S.cur !== id) return;
+    S.msgs = snap.docs.map(d => ({ id: d.id, ...d.data() })).map(m => ({ ...m, text: typeof m.text === 'string' ? m.text : '' })).reverse();
+    drawMsgs(false); markRead();
+  }, e => banner(errMsg(e, 'load messages')));
+  S.unsubTy = onSnapshot(collection(db, 'pingChats', id, 'typing'), snap => {
+    if (S.cur !== id) return;
+    S.typers = snap.docs.filter(d => d.id !== S.me).map(d => ({ id: d.id, t: d.data().t || 0 }));
+    drawTyping();
+  }, () => { });
+  markRead();
+}
+function closeRoom() {
+  $('app').classList.remove('chat'); stopTyping();
+  if (S.unsubMsgs) S.unsubMsgs(); if (S.unsubTy) S.unsubTy(); S.unsubMsgs = S.unsubTy = null;
+  S.cur = null; S.msgs = []; drawHeader(); drawRooms(); drawMsgs(); $('msg').disabled = true;
+}
+$('back').addEventListener('click', closeRoom);
+function markRead() {
+  const c = chatOf(S.cur); if (!c || document.hidden) return;
+  if ((c.read?.[S.me] || 0) >= (c.lastT || 0)) return;
+  if (S.readBusy) return; S.readBusy = true;
+  F.updateDoc(F.doc(db, 'pingChats', c.id), { ['read.' + S.me]: Date.now() }).catch(() => { }).finally(() => S.readBusy = false);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { markRead(); document.title = 'Ping'; drawRooms() } });
+
+/* ---------- draw messages ---------- */
+function drawMsgs(stick = true) {
+  const box = $('msgs'), c = chatOf(S.cur);
+  if (!c) { box.innerHTML = `<div class="hello"><p class="big">💬</p><h3>Ping</h3><p>${S.chats.length ? 'Pick a conversation, or start a new one.' : 'Text a friend by their email or phone number, or start a group.'}</p><button class="cta" type="button" data-new>New Message</button></div>`; return }
+  const near = box.scrollHeight - box.scrollTop - box.clientHeight < 160;
+  if (!S.msgs.length) { box.innerHTML = `<div class="hello"><p class="big">${esc(pic(c))}</p><h3>${esc(title(c))}</h3><p>No messages yet. Say hi!</p></div><div id="typing"></div>`; drawTyping(); return }
+  const M = S.msgs; let out = '';
+  M.forEach((m, i) => {
+    const p = M[i - 1], n = M[i + 1], mine = m.by === S.me;
+    const newStamp = !p || dayKey(p.t) !== dayKey(m.t) || m.t - p.t > 15 * 60e3;
+    if (newStamp) out += `<div class="stamp"><b>${esc(fmtDay(m.t))}</b> ${esc(fmtT(m.t))}</div>`;
+    if (m.call) {
+      out += `<button type="button" class="callrow${m.call.missed ? ' miss' : ''}" data-recall="${m.call.video ? 1 : 0}">${m.call.video ? SVG_VID : SVG_PHONE} ${esc(callText(m.call))}</button>`;
+      return;
+    }
+    const first = newStamp || p.by !== m.by || p.call;
+    const last = !n || n.by !== m.by || n.call || dayKey(n.t) !== dayKey(m.t) || n.t - m.t > 15 * 60e3;
+    if (!mine && first && !c.dm) out += `<div class="who">${esc(name(m.by))}</div>`;
+    const img = safeImg(m.img), aud = safeAud(m.audio), big = !img && !aud && !m.reply && onlyEmoji(m.text);
+    const re = Object.entries(m.re || {}).filter(([, v]) => TAPS.includes(v));
+    const counts = {}; re.forEach(([, v]) => counts[v] = (counts[v] || 0) + 1);
+    const reH = re.length ? `<span class="re">${Object.entries(counts).map(([k, ct]) => esc(k) + (ct > 1 ? ct : '')).join(' ')}</span>` : '';
+    const q = m.reply ? `<span class="q"><b>${esc(name(m.reply.by))}</b>${esc(m.reply.text)}</span>` : '';
+    let body, cls = 'bub';
+    if (img) { body = `<img src="${img}" alt="Photo from ${esc(name(m.by))}" loading="lazy">${m.text ? `<span class="cap">${esc(m.text)}</span>` : ''}`; cls += ' pic' }
+    else if (aud) { body = `${q}<audio controls preload="metadata" src="${aud}"></audio>`; if (last) cls += ' tail' }
+    else { body = `${q}${esc(m.text)}${m.edited ? '<span class="ed">Edited</span>' : ''}`; if (big) cls += ' big'; else if (last) cls += ' tail' }
+    out += `<div class="row${mine ? ' mine' : ''}${first && !newStamp && mine ? ' gap' : ''}${re.length ? ' hasre' : ''}">${mine ? '' : `<span class="face${last ? '' : ' hide'}">${esc(face(m.by))}</span>`}<div class="${cls}" data-m="${esc(m.id)}" tabindex="0" role="button" title="${esc(fmtT(m.t))} · tap for reactions">${reH}${body}</div></div>`;
+  });
+  const lm = [...M].reverse().find(m => !m.call);
+  if (lm && lm.by === S.me && M[M.length - 1] === lm) {
+    let st = 'Delivered';
+    if (c.dm) { const r = c.read?.[other(c)] || 0; if (r >= lm.t) st = 'Read ' + fmtT(r) }
+    else { const rs = c.members.filter(x => x !== S.me && (c.read?.[x] || 0) >= lm.t).length; if (rs) st = `Read by ${rs}` }
+    out += `<div class="deliv">${esc(st)}</div>`;
+  }
+  box.innerHTML = out + '<div id="typing"></div>';
+  drawTyping();
+  if (stick || near) box.scrollTop = box.scrollHeight;
+}
+function drawTyping() {
+  const el = $('typing'); if (!el) return;
+  const ty = S.typers.filter(t => Date.now() - t.t < 8000);
+  el.innerHTML = ty.length ? `<span class="face">${esc(face(ty[0].id))}</span><span class="dots"><i></i><i></i><i></i></span><span class="tyn">${esc(ty.map(t => name(t.id)).join(', '))}</span>` : '';
+}
+setInterval(drawTyping, 3000);
+$('msgs').addEventListener('click', e => {
+  if (e.target.closest('[data-new]')) return openNew();
+  const rc = e.target.closest('[data-recall]'); if (rc) return startCall(rc.dataset.recall === '1');
+  if (e.target.closest('audio')) return;
+  const b = e.target.closest('[data-m]'); if (b) { e.stopPropagation(); openMenu(b.dataset.m, b) }
+});
+$('msgs').addEventListener('keydown', e => { const b = e.target.closest('[data-m]'); if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openMenu(b.dataset.m, b) } });
+
+/* ---------- message menu ---------- */
+function openMenu(id, el) {
+  const m = S.msgs.find(x => x.id === id); if (!m) return;
+  S.menuId = id; const mine = m.by === S.me, my = m.re?.[S.me];
+  $('tbs').innerHTML = TAPS.map(t => `<button type="button" data-tb="${t}" aria-pressed="${my === t}" aria-label="React ${t}">${t}</button>`).join('');
+  const mn = $('menu');
+  mn.querySelector('[data-act=edit]').hidden = !mine || !!m.img || !!m.audio;
+  mn.querySelector('[data-act=del]').hidden = !mine;
+  mn.querySelector('[data-act=copy]').hidden = !m.text;
+  mn.hidden = false;
+  const r = el.getBoundingClientRect(), h = mn.offsetHeight, w = mn.offsetWidth;
+  let top = r.top - h - 8; if (top < 8) top = Math.min(r.bottom + 8, innerHeight - h - 8);
+  let left = mine ? r.right - w : r.left; left = Math.max(8, Math.min(left, innerWidth - w - 8));
+  mn.style.top = top + 'px'; mn.style.left = left + 'px';
+}
+function closeMenu() { $('menu').hidden = true; S.menuId = null }
+document.addEventListener('click', e => { if (!$('menu').hidden && !e.target.closest('#menu')) closeMenu() });
+$('menu').addEventListener('click', e => {
+  const m = S.msgs.find(x => x.id === S.menuId); if (!m) return closeMenu();
+  const tb = e.target.closest('[data-tb]');
+  if (tb) { react(m, tb.dataset.tb); return closeMenu() }
+  const a = e.target.closest('[data-act]')?.dataset.act; if (!a) return;
+  closeMenu();
+  if (a === 'reply') setCtx({ type: 'reply', id: m.id, by: m.by, text: preview(m).slice(0, 120) });
+  if (a === 'edit') { setCtx({ type: 'edit', id: m.id }); $('msg').value = m.text; syncSend() }
+  if (a === 'copy') navigator.clipboard?.writeText(m.text).then(() => toast('Copied')).catch(() => { });
+  if (a === 'del') F.deleteDoc(F.doc(db, 'pingChats', S.cur, 'messages', m.id)).catch(e => toast(errMsg(e, 'delete that')));
+});
+function react(m, t) {
+  const re = { ...(m.re || {}) }; if (re[S.me] === t) delete re[S.me]; else re[S.me] = t;
+  F.updateDoc(F.doc(db, 'pingChats', S.cur, 'messages', m.id), { re }).catch(e => toast(errMsg(e, 'react')));
+}
+function setCtx(c) {
+  S.ctx = c; $('ctx').hidden = !c; if (!c) return;
+  $('ctxT').innerHTML = c.type === 'reply' ? `Replying to <b>${esc(name(c.by))}</b>: ${esc(c.text)}` : '<b>Editing message</b>';
+  $('msg').focus();
+}
+$('ctxX').addEventListener('click', () => { if (S.ctx?.type === 'edit') { $('msg').value = ''; syncSend() } setCtx(null) });
+
+/* ---------- sending ---------- */
+async function send(extra, cid = S.cur) {
+  const c = chatOf(cid); if (!c) return;
+  const t = Date.now(), m = { by: S.me, text: '', t, ...extra };
+  if (cid === S.cur && S.ctx?.type === 'reply') { m.reply = { id: S.ctx.id, by: S.ctx.by, text: S.ctx.text }; setCtx(null) }
+  try {
+    await F.addDoc(F.collection(db, 'pingChats', c.id, 'messages'), m);
+    await F.updateDoc(F.doc(db, 'pingChats', c.id), { last: preview(m).slice(0, 90), lastBy: S.me, lastT: t, ['read.' + S.me]: t });
+    if (!m.call) blipSend();
+  } catch (e) { toast(errMsg(e, 'send that'), 4500); if (m.text && !extra.img && !$('msg').value) { $('msg').value = m.text; syncSend() } }
+}
+function syncSend() {
+  const has = !!$('msg').value.trim(), b = $('sendBtn');
+  b.classList.toggle('mic', !has); b.type = has ? 'submit' : 'button';
+  b.setAttribute('aria-label', has ? 'Send' : 'Record a voice message');
+  b.innerHTML = has ? '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"/></svg>' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+}
+// typing indicator
+let tyT = 0, tyLast = 0;
+function typing() {
+  if (!S.cur) return;
+  if (Date.now() - tyLast > 3000) { tyLast = Date.now(); F.setDoc(F.doc(db, 'pingChats', S.cur, 'typing', S.me), { t: Date.now() }).catch(() => { }) }
+  clearTimeout(tyT); tyT = setTimeout(stopTyping, 4000);
+}
+function stopTyping() { clearTimeout(tyT); if (tyLast && S.cur) F.deleteDoc(F.doc(db, 'pingChats', S.cur, 'typing', S.me)).catch(() => { }); tyLast = 0 }
+$('msg').addEventListener('input', () => { syncSend(); $('msg').value ? typing() : stopTyping() });
+$('composer').addEventListener('submit', e => {
+  e.preventDefault(); const v = $('msg').value.trim(); if (!v || !S.cur) return;
+  $('msg').value = ''; syncSend(); $('emoBar').classList.remove('on'); stopTyping();
+  if (S.ctx?.type === 'edit') { const id = S.ctx.id; setCtx(null); F.updateDoc(F.doc(db, 'pingChats', S.cur, 'messages', id), { text: v, edited: true }).catch(er => toast(errMsg(er, 'edit that'))); return }
+  send({ text: v });
+});
+$('sendBtn').addEventListener('click', () => { if ($('sendBtn').type === 'button') startRec() });
+$('emoPick').innerHTML = QUICK.map(x => `<button type="button">${x}</button>`).join('');
+$('emoT').addEventListener('click', () => $('emoBar').classList.toggle('on'));
+$('emoPick').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || $('msg').disabled) return; $('msg').value += b.textContent; syncSend(); $('msg').focus() });
+
+/* ---------- photos (shrunk to fit inside a message) ---------- */
+$('picBtn').addEventListener('click', () => { if (S.cur) $('picIn').click() });
+$('picIn').addEventListener('change', async e => {
+  const f = e.target.files?.[0]; e.target.value = ''; if (!f || !S.cur) return;
+  try {
+    toast('Sending photo…');
+    const bmp = await createImageBitmap(f);
+    let side = 1280, q = .78, url = '';
+    for (let i = 0; i < 7; i++) {
+      const sc = Math.min(1, side / Math.max(bmp.width, bmp.height)), cv = document.createElement('canvas');
+      cv.width = Math.round(bmp.width * sc); cv.height = Math.round(bmp.height * sc);
+      cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+      url = cv.toDataURL('image/jpeg', q);
+      if (url.length < 400000) break;
+      side *= .8; q = Math.max(.5, q - .06);
+    }
+    if (url.length >= 440000) return toast('That photo is too big to send.');
+    const cap = $('msg').value.trim(); $('msg').value = ''; syncSend();
+    await send({ img: url, text: cap });
+  } catch { toast("Couldn't open that photo.") }
+});
+
+/* ---------- voice messages ---------- */
+async function startRec() {
+  if (!S.cur || S.rec) return;
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast("This browser can't record voice messages.");
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }) } catch { return toast('Ping needs microphone permission to record.') }
+  const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+  const rec = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 24000 });
+  const chunks = []; rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  S.rec = { rec, stream, chunks, t0: Date.now(), send: false };
+  rec.onstop = async () => {
+    stream.getTracks().forEach(t => t.stop());
+    const r = S.rec; S.rec = null; clearInterval(S.recT);
+    $('recBar').hidden = true; $('composer').hidden = false;
+    if (!r.send) return;
+    const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
+    const url = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(blob) });
+    if (url.length > 440000) return toast('That voice message is too long.');
+    send({ audio: url });
+  };
+  rec.start(250);
+  $('composer').hidden = true; $('recBar').hidden = false; $('recT').textContent = '0:00';
+  S.recT = setInterval(() => { const s = (Date.now() - S.rec.t0) / 1000; $('recT').textContent = dur(s) + ' / 1:30'; if (s >= 90) stopRec(true) }, 250);
+}
+function stopRec(sendIt) { if (!S.rec) return; S.rec.send = sendIt; S.rec.rec.stop() }
+$('recX').addEventListener('click', () => stopRec(false));
+$('recSend').addEventListener('click', () => stopRec(true));
+
+/* ---------- new message / group ---------- */
+function setMode(m) { S.mode = m; document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === m)); $('pPane').hidden = m !== 'person'; $('gPane').hidden = m !== 'group'; $('createBtn').hidden = m !== 'group'; (m === 'person' ? $('to') : $('roomName')).focus() }
+document.querySelector('.seg').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b) setMode(b.dataset.mode) });
+function openNew() { $('modal').classList.add('on'); $('to').value = ''; $('found').innerHTML = recentPeople(); $('roomName').value = ''; $('gTo').value = ''; S.gPeople = []; drawChips(); $('gMiss').hidden = true; S.pickEmo = '💬'; drawEmo(); setMode('person') }
+function personBtn(id) { const p = S.users[id] || {}; return `<button type="button" data-dm="${esc(id)}"><span class="av">${esc(p.emoji || '🙂')}</span><span><b>${esc(p.name || 'Someone')}</b><small>${esc([p.eMask, p.pMask].filter(Boolean).join(' · '))}</small></span></button>` }
+function recentPeople() {
+  const ids = [...new Set(S.chats.flatMap(c => c.members))].filter(id => id !== S.me && S.users[id]).slice(0, 6);
+  return ids.length ? '<p class="miss" style="margin:4px 0 0">Recent</p>' + ids.map(personBtn).join('') : '';
+}
+function drawEmo() { $('roomEmo').innerHTML = EMO.map(x => `<button type="button" aria-pressed="${x === S.pickEmo}">${x}</button>`).join('') }
+$('roomEmo').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.pickEmo = b.textContent; drawEmo() } });
+$('newBtn').addEventListener('click', openNew);
+$('cancel').addEventListener('click', () => $('modal').classList.remove('on'));
+for (const id of ['modal', 'pModal', 'iModal']) $(id).addEventListener('click', e => { if (e.target.id === id && (id !== 'pModal' || S.users[S.me])) $(id).classList.remove('on') });
+addEventListener('keydown', e => { if (e.key === 'Escape') { closeMenu(); $('modal').classList.remove('on'); $('iModal').classList.remove('on'); if (S.users[S.me]) $('pModal').classList.remove('on') } });
+async function doFind() {
+  const r = await lookup($('to').value), f = $('found');
+  if (r.err) { f.innerHTML = `<p class="miss">${esc(r.err)}</p>`; return }
+  if (!r.ids.length) { f.innerHTML = '<p class="miss">Nobody on Ping has that email or phone yet. Send them the link to Ping so they can sign up!</p>'; return }
+  f.innerHTML = r.ids.map(personBtn).join('');
+}
+$('findBtn').addEventListener('click', doFind);
+$('to').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doFind() } });
+$('found').addEventListener('click', e => { const b = e.target.closest('[data-dm]'); if (b) startDM(b.dataset.dm) });
+async function startDM(o) {
+  $('modal').classList.remove('on'); $('iModal').classList.remove('on');
+  const mem = [S.me, o].sort(), id = 'dm_' + mem.join('__');
+  if (chatOf(id)) return openRoom(id);
+  const t = Date.now();
+  try { S.pending = id; await F.setDoc(F.doc(db, 'pingChats', id), { dm: true, members: mem, name: '', emoji: '', by: S.me, t, lastT: t, last: '', read: {} }) }
+  catch (e) { S.pending = null; toast(errMsg(e, 'start that chat')) }
+}
+function drawChips() { $('gList').innerHTML = S.gPeople.map((id, i) => `<span>${esc(face(id))} ${esc(name(id))}<button type="button" data-rm="${i}" aria-label="Remove">✕</button></span>`).join('') }
+$('gList').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b) { S.gPeople.splice(+b.dataset.rm, 1); drawChips() } });
+async function addPerson() {
+  const r = await lookup($('gTo').value), m = $('gMiss');
+  if (r.err || !r.ids.length) { m.hidden = false; m.textContent = r.err || 'Nobody on Ping has that email or phone yet.'; return }
+  m.hidden = true; for (const id of r.ids) if (!S.gPeople.includes(id)) S.gPeople.push(id); $('gTo').value = ''; drawChips(); $('gTo').focus();
+}
+$('gAdd').addEventListener('click', addPerson);
+$('gTo').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addPerson() } });
+$('newForm').addEventListener('submit', async e => {
+  e.preventDefault(); if (S.mode === 'person') return doFind();
+  const n = $('roomName').value.trim(); if (!n) return $('roomName').focus();
+  if (!S.gPeople.length) { $('gMiss').hidden = false; $('gMiss').textContent = 'Add at least one person to your group.'; return }
+  const ref = F.doc(F.collection(db, 'pingChats')), t = Date.now();
+  $('modal').classList.remove('on');
+  try { S.pending = ref.id; await F.setDoc(ref, { dm: false, members: [S.me, ...S.gPeople], name: n, emoji: S.pickEmo, by: S.me, t, lastT: t, last: '', read: {} }) }
+  catch (er) { S.pending = null; toast(errMsg(er, 'make that group')) }
+});
+
+/* ---------- chat details ---------- */
+$('midBtn').addEventListener('click', openInfo);
+function openInfo() {
+  const c = chatOf(S.cur); if (!c) return;
+  const pinned = S.pins.includes(c.id);
+  let h = `<div class="ihead"><div class="av">${esc(pic(c))}</div><h4>${esc(title(c))}</h4>`;
+  if (c.dm) { const p = S.users[other(c)] || {}; h += `<small>${esc([p.eMask, p.pMask].filter(Boolean).join(' · '))}</small>` } else h += `<small>${c.members.length} people</small>`;
+  h += `</div><div class="qa">${c.dm ? `<button type="button" data-i="audio">${SVG_PHONE}Call</button><button type="button" data-i="video">${SVG_VID}Video</button>` : ''}<button type="button" data-i="pin">📌<span>${pinned ? 'Unpin' : 'Pin'}</span></button></div>`;
+  if (!c.dm) {
+    h += `<label for="gRename">Group name</label><div class="tor"><input id="gRename" maxlength="40" value="${esc(c.name || '')}"><button type="button" class="ghost" data-i="rename">Save</button></div>`;
+    h += `<label>People</label><div class="list">${c.members.map(id => `<div class="mem"><span class="av">${esc(face(id))}</span><span><b>${esc(name(id))}</b><small>${esc(S.users[id]?.eMask || '')}</small></span></div>`).join('')}</div>`;
+    h += `<label for="gAdd2">Add someone (email or phone)</label><div class="tor"><input id="gAdd2" placeholder="friend@gmail.com or 555-123-4567"><button type="button" class="ghost" data-i="add">Add</button></div><p class="miss" id="gAddMiss" hidden></p>`;
+  }
+  h += `<div class="acts">${c.dm ? '' : '<button type="button" class="ghost red" data-i="leave">Leave group</button>'}<button type="button" class="cta" data-i="close">Done</button></div>`;
+  $('info').innerHTML = h; $('iModal').classList.add('on');
+}
+$('info').addEventListener('click', async e => {
+  const a = e.target.closest('[data-i]')?.dataset.i; if (!a) return;
+  const c = chatOf(S.cur); if (!c) return;
+  const ref = F.doc(db, 'pingChats', c.id);
+  if (a === 'close') $('iModal').classList.remove('on');
+  if (a === 'audio' || a === 'video') { $('iModal').classList.remove('on'); startCall(a === 'video') }
+  if (a === 'pin') { S.pins = S.pins.includes(c.id) ? S.pins.filter(x => x !== c.id) : [c.id, ...S.pins]; save('ping-pins', S.pins); sortChats(); drawRooms(); openInfo() }
+  if (a === 'rename') { const n = $('gRename').value.trim(); if (!n) return; F.updateDoc(ref, { name: n }).then(() => toast('Renamed')).catch(er => toast(errMsg(er, 'rename'))) }
+  if (a === 'add') {
+    const r = await lookup($('gAdd2').value), m = $('gAddMiss');
+    if (r.err || !r.ids.length) { m.hidden = false; m.textContent = r.err || 'Nobody on Ping has that email or phone yet.'; return }
+    const mem = [...new Set([...c.members, ...r.ids])];
+    F.updateDoc(ref, { members: mem }).then(() => { toast('Added'); setTimeout(openInfo, 300) }).catch(er => toast(errMsg(er, 'add them')));
+  }
+  if (a === 'leave') {
+    if (!$('info').dataset.sure) { $('info').dataset.sure = 1; e.target.textContent = 'Tap again to leave'; return }
+    delete $('info').dataset.sure;
+    $('iModal').classList.remove('on');
+    F.updateDoc(ref, { members: c.members.filter(x => x !== S.me) }).then(() => toast('You left the group')).catch(er => toast(errMsg(er, 'leave')));
+  }
+});
+
+/* ---------- profile ---------- */
+function drawFaces() { $('pEmo').innerHTML = FACES.map(x => `<button type="button" aria-pressed="${x === S.pickFace}">${x}</button>`).join('') }
+$('pEmo').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.pickFace = b.textContent; drawFaces() } });
+function openProfile(first) {
+  const p = S.users[S.me];
+  $('pTitle').textContent = first ? 'Welcome to Ping' : 'Your profile';
+  $('pName').value = p?.name || S.gName.split(' ')[0] || '';
+  $('pEmail').textContent = S.email || '(no email on this account)';
+  $('pFindE').checked = p ? !!p.eh : true;
+  $('pPhone').value = ''; $('pPhone').placeholder = p?.pMask ? 'Saved: ' + p.pMask + ' (type to change)' : '555-123-4567';
+  $('pCancel').hidden = !p; $('signOut').hidden = first;
+  S.pickFace = p?.emoji || '😀'; drawFaces(); drawNotif();
+  $('pNote').textContent = 'Ping keeps only a scrambled code of your email and phone, never the real thing, and shows others a hidden version like m•••@gmail.com.';
+  $('pModal').classList.add('on'); $('pName').focus();
+}
+function drawNotif() {
+  const b = $('notifBtn');
+  if (!('Notification' in window)) { b.textContent = 'Not available in this browser'; b.disabled = true; return }
+  b.disabled = Notification.permission !== 'default';
+  b.textContent = Notification.permission === 'granted' ? 'On ✓' : Notification.permission === 'denied' ? 'Blocked — turn on in browser settings' : 'Turn on notifications';
+}
+$('notifBtn').addEventListener('click', () => Notification.requestPermission().then(drawNotif));
+$('me').addEventListener('click', () => S.me && openProfile(false));
+$('pCancel').addEventListener('click', () => $('pModal').classList.remove('on'));
+$('signOut').addEventListener('click', () => { $('pModal').classList.remove('on'); A.signOut(auth) });
+$('pForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const n = $('pName').value.trim(), ph = $('pPhone').value.trim();
+  if (!n) return $('pName').focus();
+  if (ph && !isPhone(ph)) { $('pNote').textContent = "That phone number doesn't look right."; return $('pPhone').focus() }
+  const old = S.users[S.me] || {};
+  const p = { name: n, emoji: S.pickFace, eh: '', eMask: '', ph: old.ph || '', pMask: old.pMask || '', t: Date.now() };
+  if ($('pFindE').checked && S.email) { p.eh = await sha('e:' + normEmail(S.email)); p.eMask = maskE(normEmail(S.email)) }
+  if (ph) { const d = normPhone(ph); p.ph = await sha('p:' + d); p.pMask = maskP(d) }
+  try { await F.setDoc(F.doc(db, 'pingUsers', S.me), p); $('pModal').classList.remove('on'); toast('Profile saved') }
+  catch (er) { $('pNote').textContent = errMsg(er, 'save your profile') + (er?.code === 'permission-denied' ? ' Try a different name.' : '') }
+});
+function drawMe() {
+  const p = S.users[S.me];
+  $('meAv').textContent = p?.emoji || '🙂';
+  $('meName').textContent = p?.name || S.gName || 'Set up your profile';
+  $('meSub').textContent = p ? [p.eMask, p.pMask].filter(Boolean).join(' · ') || 'Profile & settings' : 'Tap to set up';
+}
+
+/* ============ CALLS (WebRTC, Firestore does the hand-shake) ============ */
+const callBusy = () => !!S.call;
+function showCallUI(who, video, status, incoming) {
+  $('callUI').hidden = false; $('callUI').classList.remove('vidon');
+  $('cAv').textContent = face(who); $('cName').textContent = name(who); $('cStat').textContent = status;
+  $('cIn').hidden = !incoming; $('cOn').hidden = incoming;
+  $('cCam').hidden = !video; $('cMute').setAttribute('aria-pressed', 'false'); $('cCam').setAttribute('aria-pressed', 'false');
+  $('cMute').lastChild.textContent = 'Mute'; $('cCam').lastChild.textContent = 'Camera off';
+}
+function hideCallUI() { $('callUI').hidden = true; $('rVid').srcObject = null; $('lVid').srcObject = null; $('rAud').srcObject = null; $('rVid').hidden = $('lVid').hidden = true }
+async function getMedia(video) {
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error('nomedia');
+  return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: video ? { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } } : false });
+}
+function makePC(callId, video) {
+  const pc = new RTCPeerConnection(ICE), C = S.call;
+  C.remote = new MediaStream();
+  pc.ontrack = e => {
+    if (e.streams[0]) e.streams[0].getTracks().forEach(t => C.remote.addTrack(t)); else C.remote.addTrack(e.track);
+    $('rAud').srcObject = C.remote; $('rAud').play?.().catch(() => { });
+    if (video) { $('rVid').srcObject = C.remote; $('rVid').hidden = false; $('callUI').classList.add('vidon') }
+  };
+  pc.onicecandidate = e => { if (!e.candidate) return; const c = { from: S.me, c: e.candidate.toJSON() }; C.ready ? F.addDoc(F.collection(db, 'pingCalls', callId, 'cands'), c).catch(() => { }) : C.candQ.push(c) };
+  pc.onconnectionstatechange = () => {
+    const s = pc.connectionState;
+    if (s === 'connected' && !C.startAt) { C.startAt = Date.now(); stopRing(); tick() }
+    if (s === 'failed') { toast("Call couldn't connect. One of you may be on a network that blocks calls."); hangUp('ended') }
+  };
+  C.local.getTracks().forEach(t => pc.addTrack(t, C.local));
+  if (video) { $('lVid').srcObject = C.local; $('lVid').hidden = false }
+  return pc;
+}
+function flushCands(callId) { const C = S.call; C.ready = true; for (const c of C.candQ) F.addDoc(F.collection(db, 'pingCalls', callId, 'cands'), c).catch(() => { }); C.candQ = [] }
+function listenCands(callId) {
+  const C = S.call;
+  C.unsubC = F.onSnapshot(F.collection(db, 'pingCalls', callId, 'cands'), snap => {
+    snap.docChanges().forEach(ch => {
+      const d = ch.doc.data(); if (ch.type !== 'added' || d.from === S.me || !d.c) return;
+      if (C.pc.remoteDescription) C.pc.addIceCandidate(d.c).catch(() => { }); else C.pendIce.push(d.c);
+    });
+  }, () => { });
+}
+function tick() { clearInterval(S.tickT); S.tickT = setInterval(() => { if (S.call?.startAt) $('cStat').textContent = dur((Date.now() - S.call.startAt) / 1000) }, 500) }
+
+async function startCall(video) {
+  const c = chatOf(S.cur); if (!c?.dm) return;
+  if (callBusy()) return toast("You're already in a call.");
+  const to = other(c);
+  ac();
+  S.call = { id: null, to, from: S.me, chat: c.id, video, role: 'caller', candQ: [], pendIce: [], ready: false };
+  showCallUI(to, video, 'Calling…', false);
+  try { S.call.local = await getMedia(video) }
+  catch { hideCallUI(); S.call = null; return toast(video ? 'Ping needs camera and microphone permission to call.' : 'Ping needs microphone permission to call.') }
+  const ref = F.doc(F.collection(db, 'pingCalls')); S.call.id = ref.id;
+  const pc = S.call.pc = makePC(ref.id, video);
+  try {
+    const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
+    await F.setDoc(ref, { from: S.me, to, video, chat: c.id, status: 'ringing', offer: { type: offer.type, sdp: offer.sdp }, t: Date.now() });
+  } catch (e) { toast(errMsg(e, 'start the call')); return cleanupCall() }
+  flushCands(ref.id); listenCands(ref.id); ring('out');
+  S.call.unsubDoc = F.onSnapshot(ref, async snap => {
+    const d = snap.data(); if (!d || !S.call || S.call.id !== ref.id) return;
+    if (d.answer && !pc.currentRemoteDescription) {
+      $('cStat').textContent = 'Connecting…';
+      await pc.setRemoteDescription(d.answer).catch(() => { });
+      S.call.pendIce.forEach(x => pc.addIceCandidate(x).catch(() => { })); S.call.pendIce = [];
+    }
+    if (d.status === 'declined') { toast(name(to) + ' is busy'); finish(true) }
+    if (d.status === 'ended') finish(false);
+  }, () => { });
+  S.call.noAns = setTimeout(() => { if (S.call?.id === ref.id && !S.call.startAt) { F.updateDoc(ref, { status: 'missed' }).catch(() => { }); toast('No answer'); finish(true) } }, 45000);
+}
+function incoming(id, d) {
+  if (callBusy()) { F.updateDoc(F.doc(db, 'pingCalls', id), { status: 'declined' }).catch(() => { }); return }
+  S.call = { id, to: S.me, from: d.from, chat: d.chat, video: !!d.video, role: 'callee', offer: d.offer, candQ: [], pendIce: [], ready: true };
+  showCallUI(d.from, !!d.video, `Ping ${d.video ? 'video' : 'voice'} call…`, true);
+  ring('in');
+  document.title = '📞 Incoming call · Ping';
+  if (document.hidden && 'Notification' in window && Notification.permission === 'granted') { try { const n = new Notification('📞 ' + name(d.from) + ' is calling', { body: 'Open Ping to answer', tag: 'call' }); n.onclick = () => { focus(); n.close() } } catch { } }
+  S.call.unsubDoc = F.onSnapshot(F.doc(db, 'pingCalls', id), snap => {
+    const x = snap.data(); if (!x || S.call?.id !== id) return;
+    if (x.status === 'ended' || x.status === 'missed') { if (!S.call.startAt && !S.call.accepted) toast('Missed call from ' + name(d.from)); cleanupCall() }
+  }, () => { });
+  S.call.giveUp = setTimeout(() => { if (S.call?.id === id && !S.call.accepted) cleanupCall() }, 46000);
+}
+$('cAccept').addEventListener('click', async () => {
+  const C = S.call; if (!C || C.role !== 'callee') return;
+  C.accepted = true; stopRing(); document.title = 'Ping';
+  $('cIn').hidden = true; $('cOn').hidden = false; $('cStat').textContent = 'Connecting…';
+  try { C.local = await getMedia(C.video) }
+  catch {
+    if (C.video) { try { C.local = await getMedia(false); C.video = false; $('cCam').hidden = true; toast('Camera blocked — joined with voice only') } catch { } }
+    if (!C.local) { toast('Ping needs microphone permission to answer.'); return hangUp('declined') }
+  }
+  const pc = C.pc = makePC(C.id, C.video);
+  try {
+    await pc.setRemoteDescription(C.offer);
+    const ans = await pc.createAnswer(); await pc.setLocalDescription(ans);
+    await F.updateDoc(F.doc(db, 'pingCalls', C.id), { answer: { type: ans.type, sdp: ans.sdp }, status: 'accepted', at: Date.now() });
+    listenCands(C.id);
+    if (S.chats.some(c => c.id === C.chat)) openRoom(C.chat);
+  } catch (e) { toast(errMsg(e, 'answer')); hangUp('ended') }
+});
+$('cDecline').addEventListener('click', () => hangUp('declined'));
+$('cEnd').addEventListener('click', () => hangUp('ended'));
+$('cMute').addEventListener('click', () => {
+  const C = S.call; if (!C?.local) return;
+  const on = $('cMute').getAttribute('aria-pressed') !== 'true';
+  C.local.getAudioTracks().forEach(t => t.enabled = !on);
+  $('cMute').setAttribute('aria-pressed', on); $('cMute').lastChild.textContent = on ? 'Unmute' : 'Mute';
+});
+$('cCam').addEventListener('click', () => {
+  const C = S.call; if (!C?.local) return;
+  const off = $('cCam').getAttribute('aria-pressed') !== 'true';
+  C.local.getVideoTracks().forEach(t => t.enabled = !off);
+  $('cCam').setAttribute('aria-pressed', off); $('cCam').lastChild.textContent = off ? 'Camera on' : 'Camera off';
+  $('lVid').hidden = off;
+});
+function hangUp(status) {
+  const C = S.call; if (!C) return;
+  if (C.id) F.updateDoc(F.doc(db, 'pingCalls', C.id), { status, endedAt: Date.now() }).catch(() => { });
+  finish(status !== 'ended' || !C.startAt);
+}
+// the caller writes the call into the chat when it's over
+function finish(missed) {
+  const C = S.call; if (!C) return;
+  if (C.role === 'caller' && C.chat) {
+    const secs = C.startAt ? (Date.now() - C.startAt) / 1000 : 0;
+    send({ call: { video: C.video, dur: Math.round(secs), missed: !C.startAt } }, C.chat);
+  }
+  cleanupCall();
+}
+function cleanupCall() {
+  const C = S.call; if (!C) return;
+  stopRing(); clearInterval(S.tickT); clearTimeout(C.noAns); clearTimeout(C.giveUp);
+  try { C.unsubDoc?.() } catch { } try { C.unsubC?.() } catch { }
+  try { C.pc?.close() } catch { }
+  C.local?.getTracks().forEach(t => t.stop());
+  S.call = null; hideCallUI(); document.title = 'Ping';
+}
+$('aCall').addEventListener('click', () => startCall(false));
+$('vCall').addEventListener('click', () => startCall(true));
+addEventListener('pagehide', () => { if (S.call?.id) F.updateDoc(F.doc(db, 'pingCalls', S.call.id), { status: 'ended' }).catch(() => { }) });
+
+boot();

@@ -180,6 +180,56 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['at', 'key', 'name']);
     }
 
+    // ===== Ping (messages + calls) — see ping/SETUP.md =====
+    // Profiles: everyone signed in can see names; email/phone are only stored scrambled
+    match /pingUsers/{uid} {
+      allow read: if signedIn();
+      allow write: if signedIn() && uid == me()
+        && str(data().name, 40) && clean(data().name) && str(data().emoji, 16)
+        && str(data().eh, 64) && str(data().ph, 64) && str(data().eMask, 80) && str(data().pMask, 20);
+    }
+    // Chats: only the people in a chat can see it or anything inside it
+    match /pingChats/{cid} {
+      function pm() { return request.resource.data.members; }
+      function inChat() { return signedIn() && me() in get(/databases/$(database)/documents/pingChats/$(cid)).data.members; }
+      allow read: if signedIn() && me() in resource.data.members;
+      allow create: if signedIn() && pm() is list && me() in pm() && pm().size() >= 2 && pm().size() <= 50
+        && str(request.resource.data.get('name', ''), 40) && clean(request.resource.data.get('name', ''))
+        && (request.resource.data.get('dm', false) == false
+            || (pm().size() == 2 && pm()[0] < pm()[1] && cid == 'dm_' + pm()[0] + '__' + pm()[1]));
+      allow update: if signedIn() && me() in resource.data.members && pm() is list && pm().size() <= 50
+        && request.resource.data.get('dm', false) == resource.data.get('dm', false)
+        && (pm() == resource.data.members || resource.data.get('dm', false) == false)
+        && str(request.resource.data.get('name', ''), 40) && clean(request.resource.data.get('name', ''));
+      match /messages/{mid} {
+        allow read: if inChat();
+        allow create: if inChat() && data().by == me() && notBanned()
+          && str(data().text, 2000) && clean(data().text)
+          && (!('img' in data()) || str(data().img, 450000))
+          && (!('audio' in data()) || str(data().audio, 450000));
+        allow update: if inChat() && (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['re'])
+          || (resource.data.by == me() && data().by == me() && str(data().text, 2000) && clean(data().text)
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'edited', 're'])));
+        allow delete: if inChat() && resource.data.by == me();
+      }
+      match /typing/{uid} {
+        allow read: if inChat();
+        allow write: if inChat() && uid == me();
+      }
+    }
+    // Calls: only the caller and the person being called can see the call
+    match /pingCalls/{callId} {
+      function party(d) { return me() == d.from || me() == d.to; }
+      allow read: if signedIn() && party(resource.data);
+      allow create: if signedIn() && data().from == me() && data().to is string && data().to != me();
+      allow update: if signedIn() && party(resource.data)
+        && data().from == resource.data.from && data().to == resource.data.to;
+      match /cands/{cand} {
+        allow read, create: if signedIn() && party(get(/databases/$(database)/documents/pingCalls/$(callId)).data);
+      }
+    }
+
     // Admin list — you add yourself here by hand in the console
     match /admins/{uid} {
       allow read: if signedIn() && uid == me();
