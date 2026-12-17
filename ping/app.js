@@ -18,8 +18,18 @@ const S = {
   q: '', pickEmo: '💬', pickFace: '😀', ctx: null, menuId: null, typers: [], mode: 'person', gPeople: [],
   pins: load('ping-pins', []), bootT: Date.now(), call: null, seenCalls: new Set(), unsubs: []
 };
+const SET = Object.assign({ theme: 'auto', size: 'm', accent: '#0a84ff', notif: true, sounds: true, ring: true }, load('ping-set', {}));
+let BLOCKED = load('ping-blocked', []);
+const ACCENTS = [['#0a84ff', 'Blue'], ['#34c759', 'Green'], ['#af52de', 'Purple'], ['#ff2d55', 'Pink'], ['#ff9500', 'Orange'], ['#5856d6', 'Indigo']];
+function applySettings() {
+  const r = document.documentElement;
+  if (SET.theme === 'auto') delete r.dataset.theme; else r.dataset.theme = SET.theme;
+  r.style.setProperty('--fs', { s: '15px', m: '17px', l: '20px' }[SET.size] || '17px');
+  r.style.setProperty('--blue', SET.accent);
+}
 function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } }
 function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)) } catch { } }
+applySettings();
 
 /* ---------- helpers ---------- */
 const name = id => id === S.me ? 'You' : (S.users[id]?.name || 'Someone');
@@ -66,10 +76,11 @@ function tone(freqs, len = .18, vol = .06) {
   let t = a.currentTime;
   for (const f of freqs) { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + len); o.connect(g).connect(a.destination); o.start(t); o.stop(t + len + .02); t += len * .8 }
 }
-const blipSend = () => tone([700, 1300], .12, .05);
-const blipGet = () => tone([1200, 900], .14, .05);
+const blipSend = () => SET.sounds && tone([700, 1300], .12, .05);
+const blipGet = () => SET.sounds && tone([1200, 900], .14, .05);
 function ring(kind) {
   stopRing();
+  if (!SET.ring) { if (kind === 'in') navigator.vibrate?.([300, 200, 300]); return }
   const once = () => kind === 'in' ? (tone([880, 660, 880, 660], .22, .09), navigator.vibrate?.([300, 200, 300])) : tone([440, 480], .9, .04);
   once(); S.ringT = setInterval(once, kind === 'in' ? 2200 : 3000);
 }
@@ -117,7 +128,7 @@ async function start(u) {
   S.unsubs.push(onSnapshot(query(collection(db, 'pingChats'), where('members', 'array-contains', S.me)), snap => {
     for (const ch of snap.docChanges()) {
       const c = ch.doc.data();
-      if (ch.type !== 'removed' && c.lastBy && c.lastBy !== S.me && c.lastT > S.bootT && c.lastT > (S.lastNote?.[ch.doc.id] || 0)) {
+      if (ch.type !== 'removed' && c.lastBy && c.lastBy !== S.me && !BLOCKED.includes(c.lastBy) && c.lastT > S.bootT && c.lastT > (S.lastNote?.[ch.doc.id] || 0)) {
         (S.lastNote ||= {})[ch.doc.id] = c.lastT;
         const open = ch.doc.id === S.cur && !document.hidden;
         if (!open) { blipGet(); notify(ch.doc.id, c) }
@@ -144,7 +155,7 @@ function sortChats() {
 }
 function notify(id, c) {
   document.title = '💬 New message · Ping'; clearTimeout(S.titleT); S.titleT = setTimeout(() => document.title = 'Ping', 6000);
-  if (!document.hidden || !('Notification' in window) || Notification.permission !== 'granted') return;
+  if (!SET.notif || !document.hidden || !('Notification' in window) || Notification.permission !== 'granted') return;
   try { const n = new Notification(c.dm ? name(c.lastBy) : `${c.name}`, { body: (c.dm ? '' : name(c.lastBy) + ': ') + (c.last || ''), tag: id }); n.onclick = () => { focus(); openRoom(id); n.close() } } catch { }
 }
 
@@ -153,9 +164,10 @@ const chatOf = id => S.chats.find(c => c.id === id);
 const other = c => c.members.find(x => x !== S.me) || S.me;
 const title = c => c.dm ? name(other(c)) : (c.name || 'Group');
 const pic = c => c.dm ? face(other(c)) : (c.emoji || '💬');
+const blockedChat = c => c.dm && BLOCKED.includes(other(c));
 const unread = c => c.id !== S.cur && c.lastT && c.lastBy && c.lastBy !== S.me && c.lastT > (c.read?.[S.me] || 0);
 function drawRooms() {
-  const all = S.chats, list = all.filter(c => !S.q || title(c).toLowerCase().includes(S.q) || (c.last || '').toLowerCase().includes(S.q));
+  const all = S.chats.filter(c => !blockedChat(c)), list = all.filter(c => !S.q || title(c).toLowerCase().includes(S.q) || (c.last || '').toLowerCase().includes(S.q));
   const n = all.filter(unread).length; document.title = n ? `(${n}) Ping` : 'Ping';
   if (!all.length) { $('rooms').innerHTML = '<li class="empty-side">No messages yet.<br>Tap the pencil to text someone by their email or phone number.</li>'; return }
   $('rooms').innerHTML = list.map(c => `<li><button data-id="${esc(c.id)}" aria-current="${c.id === S.cur}">${unread(c) ? '<span class="unread" aria-label="Unread"></span>' : ''}<span class="av">${esc(pic(c))}</span><span class="txt"><span class="hd"><span class="rn">${S.pins.includes(c.id) ? '<span class="pin">📌 </span>' : ''}${esc(title(c))}</span><span class="rt">${esc(shortT(c.lastT))} ›</span></span><span class="rl">${c.last ? esc((c.lastBy && c.lastBy !== S.me && !c.dm ? name(c.lastBy) + ': ' : '') + c.last) : 'No messages yet'}</span></span></button></li>`).join('') || '<li class="empty-side">No results</li>';
@@ -238,8 +250,8 @@ function drawMsgs(stick = true) {
   const lm = [...M].reverse().find(m => !m.call);
   if (lm && lm.by === S.me && M[M.length - 1] === lm) {
     let st = 'Delivered';
-    if (c.dm) { const r = c.read?.[other(c)] || 0; if (r >= lm.t) st = 'Read ' + fmtT(r) }
-    else { const rs = c.members.filter(x => x !== S.me && (c.read?.[x] || 0) >= lm.t).length; if (rs) st = `Read by ${rs}` }
+    if (c.dm) { const r = c.read?.[other(c)] || 0; if (r >= lm.t && !S.users[other(c)]?.noRead && !S.users[S.me]?.noRead) st = 'Read ' + fmtT(r) }
+    else if (!S.users[S.me]?.noRead) { const rs = c.members.filter(x => x !== S.me && !S.users[x]?.noRead && (c.read?.[x] || 0) >= lm.t).length; if (rs) st = `Read by ${rs}` }
     out += `<div class="deliv">${esc(st)}</div>`;
   }
   box.innerHTML = out + '<div id="typing"></div>';
@@ -400,7 +412,7 @@ $('roomEmo').addEventListener('click', e => { const b = e.target.closest('button
 $('newBtn').addEventListener('click', openNew);
 $('cancel').addEventListener('click', () => $('modal').classList.remove('on'));
 for (const id of ['modal', 'pModal', 'iModal']) $(id).addEventListener('click', e => { if (e.target.id === id && (id !== 'pModal' || S.users[S.me])) $(id).classList.remove('on') });
-addEventListener('keydown', e => { if (e.key === 'Escape') { closeMenu(); $('modal').classList.remove('on'); $('iModal').classList.remove('on'); if (S.users[S.me]) $('pModal').classList.remove('on') } });
+addEventListener('keydown', e => { if (e.key === 'Escape') { closeMenu(); closeSettings(); $('modal').classList.remove('on'); $('iModal').classList.remove('on'); if (S.users[S.me]) $('pModal').classList.remove('on') } });
 async function doFind() {
   const r = await lookup($('to').value), f = $('found');
   if (r.err) { f.innerHTML = `<p class="miss">${esc(r.err)}</p>`; return }
@@ -450,7 +462,7 @@ function openInfo() {
     h += `<label>People</label><div class="list">${c.members.map(id => `<div class="mem"><span class="av">${esc(face(id))}</span><span><b>${esc(name(id))}</b><small>${esc(S.users[id]?.eMask || '')}</small></span></div>`).join('')}</div>`;
     h += `<label for="gAdd2">Add someone (email or phone)</label><div class="tor"><input id="gAdd2" placeholder="friend@gmail.com or 555-123-4567"><button type="button" class="ghost" data-i="add">Add</button></div><p class="miss" id="gAddMiss" hidden></p>`;
   }
-  h += `<div class="acts">${c.dm ? '' : '<button type="button" class="ghost red" data-i="leave">Leave group</button>'}<button type="button" class="cta" data-i="close">Done</button></div>`;
+  h += `<div class="acts">${c.dm ? `<button type="button" class="ghost red" data-i="block">${BLOCKED.includes(other(c)) ? 'Unblock' : 'Block'} ${esc(name(other(c)))}</button>` : '<button type="button" class="ghost red" data-i="leave">Leave group</button>'}<button type="button" class="cta" data-i="close">Done</button></div>`;
   $('info').innerHTML = h; $('iModal').classList.add('on');
 }
 $('info').addEventListener('click', async e => {
@@ -467,6 +479,7 @@ $('info').addEventListener('click', async e => {
     const mem = [...new Set([...c.members, ...r.ids])];
     F.updateDoc(ref, { members: mem }).then(() => { toast('Added'); setTimeout(openInfo, 300) }).catch(er => toast(errMsg(er, 'add them')));
   }
+  if (a === 'block') { toggleBlock(other(c)); $('iModal').classList.remove('on'); if (BLOCKED.includes(other(c))) closeRoom() }
   if (a === 'leave') {
     if (!$('info').dataset.sure) { $('info').dataset.sure = 1; e.target.textContent = 'Tap again to leave'; return }
     delete $('info').dataset.sure;
@@ -497,7 +510,59 @@ function drawNotif() {
   b.textContent = Notification.permission === 'granted' ? 'On ✓' : Notification.permission === 'denied' ? 'Blocked — turn on in browser settings' : 'Turn on notifications';
 }
 $('notifBtn').addEventListener('click', () => Notification.requestPermission().then(drawNotif));
-$('me').addEventListener('click', () => S.me && openProfile(false));
+$('me').addEventListener('click', () => S.me && openSettings());
+
+/* ---------- settings ---------- */
+function toggleBlock(id) {
+  BLOCKED = BLOCKED.includes(id) ? BLOCKED.filter(x => x !== id) : [...BLOCKED, id];
+  save('ping-blocked', BLOCKED); drawRooms();
+  toast(BLOCKED.includes(id) ? name(id) + ' is blocked. Their messages and calls won\'t reach you.' : name(id) + ' is unblocked.');
+  if ($('sModal').classList.contains('on')) drawSettings();
+}
+function seg(el, v) { el.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)) }
+function drawSettings() {
+  const p = S.users[S.me] || {};
+  $('sAv').textContent = p.emoji || '🙂'; $('sName').textContent = p.name || S.gName || 'Set up your profile';
+  $('sSub').textContent = [p.eMask, p.pMask].filter(Boolean).join(' · ') || 'Name, picture and phone number';
+  seg($('sTheme'), SET.theme); seg($('sSize'), SET.size);
+  $('sColor').innerHTML = ACCENTS.map(([c, n]) => `<button type="button" data-c="${c}" style="background:${c}" aria-label="${n}" aria-pressed="${SET.accent === c}"></button>`).join('');
+  const perm = 'Notification' in window ? Notification.permission : 'none';
+  $('sNotif').checked = SET.notif && perm === 'granted'; $('sNotif').disabled = perm === 'none';
+  $('sNotifSub').textContent = perm === 'denied' ? 'Blocked in your browser settings — allow notifications for this site there' : perm === 'none' ? 'Not available in this browser' : 'Show new messages and calls while Ping is open';
+  $('sSounds').checked = SET.sounds; $('sRing').checked = SET.ring;
+  $('sReceipts').checked = !p.noRead; $('sFindE').checked = !!p.eh || !S.users[S.me];
+  $('sReceipts').disabled = $('sFindE').disabled = !S.users[S.me];
+  $('sBlockedN').textContent = BLOCKED.length + ' ›';
+  $('sBlocked').innerHTML = BLOCKED.length ? BLOCKED.map(id => `<div class="srow"><span style="display:flex;gap:10px;align-items:center"><span class="av" style="width:34px;height:34px;font-size:17px">${esc(face(id))}</span>${esc(S.users[id]?.name || 'Someone')}</span><button type="button" class="ghost" data-unblock="${esc(id)}">Unblock</button></div>`).join('') : '<div class="srow"><small>Nobody is blocked. Block someone from a chat\'s details.</small></div>';
+  $('sEmail').textContent = S.email;
+}
+function openSettings() { drawSettings(); $('sModal').hidden = false; $('sModal').classList.add('on') }
+function closeSettings() { $('sModal').classList.remove('on') }
+function setSet(k, v) { SET[k] = v; save('ping-set', SET); applySettings(); drawSettings(); drawMsgs(false) }
+$('sTheme').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) setSet('theme', b.dataset.v) });
+$('sSize').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) setSet('size', b.dataset.v) });
+$('sColor').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) setSet('accent', b.dataset.c) });
+$('sSounds').addEventListener('change', e => { setSet('sounds', e.target.checked); if (e.target.checked) blipSend() });
+$('sRing').addEventListener('change', e => setSet('ring', e.target.checked));
+$('sNotif').addEventListener('change', async e => {
+  if (e.target.checked && Notification.permission === 'default') await Notification.requestPermission();
+  setSet('notif', e.target.checked && Notification.permission === 'granted');
+});
+async function patchProfile(patch) {
+  const p = S.users[S.me]; if (!p) return;
+  try { await F.setDoc(F.doc(db, 'pingUsers', S.me), { ...p, ...patch }) } catch (er) { toast(errMsg(er, 'save that')); drawSettings() }
+}
+$('sReceipts').addEventListener('change', e => patchProfile({ noRead: !e.target.checked }));
+$('sFindE').addEventListener('change', async e => {
+  if (e.target.checked && S.email) patchProfile({ eh: await sha('e:' + normEmail(S.email)), eMask: maskE(normEmail(S.email)) });
+  else patchProfile({ eh: '', eMask: '' });
+});
+$('sBlockedBtn').addEventListener('click', () => { $('sBlocked').hidden = !$('sBlocked').hidden });
+$('sBlocked').addEventListener('click', e => { const b = e.target.closest('[data-unblock]'); if (b) toggleBlock(b.dataset.unblock) });
+$('sProfile').addEventListener('click', () => { closeSettings(); openProfile(false) });
+$('sSignOut').addEventListener('click', () => { closeSettings(); A.signOut(auth) });
+$('sDone').addEventListener('click', closeSettings);
+$('sModal').addEventListener('click', e => { if (e.target.id === 'sModal') closeSettings() });
 $('pCancel').addEventListener('click', () => $('pModal').classList.remove('on'));
 $('signOut').addEventListener('click', () => { $('pModal').classList.remove('on'); A.signOut(auth) });
 $('pForm').addEventListener('submit', async e => {
@@ -506,7 +571,7 @@ $('pForm').addEventListener('submit', async e => {
   if (!n) return $('pName').focus();
   if (ph && !isPhone(ph)) { $('pNote').textContent = "That phone number doesn't look right."; return $('pPhone').focus() }
   const old = S.users[S.me] || {};
-  const p = { name: n, emoji: S.pickFace, eh: '', eMask: '', ph: old.ph || '', pMask: old.pMask || '', t: Date.now() };
+  const p = { name: n, emoji: S.pickFace, eh: '', eMask: '', ph: old.ph || '', pMask: old.pMask || '', t: Date.now(), ...(old.noRead ? { noRead: true } : {}) };
   if ($('pFindE').checked && S.email) { p.eh = await sha('e:' + normEmail(S.email)); p.eMask = maskE(normEmail(S.email)) }
   if (ph) { const d = normPhone(ph); p.ph = await sha('p:' + d); p.pMask = maskP(d) }
   try { await F.setDoc(F.doc(db, 'pingUsers', S.me), p); $('pModal').classList.remove('on'); toast('Profile saved') }
@@ -592,12 +657,13 @@ async function startCall(video) {
   S.call.noAns = setTimeout(() => { if (S.call?.id === ref.id && !S.call.startAt) { F.updateDoc(ref, { status: 'missed' }).catch(() => { }); toast('No answer'); finish(true) } }, 45000);
 }
 function incoming(id, d) {
+  if (BLOCKED.includes(d.from)) { F.updateDoc(F.doc(db, 'pingCalls', id), { status: 'declined' }).catch(() => { }); return }
   if (callBusy()) { F.updateDoc(F.doc(db, 'pingCalls', id), { status: 'declined' }).catch(() => { }); return }
   S.call = { id, to: S.me, from: d.from, chat: d.chat, video: !!d.video, role: 'callee', offer: d.offer, candQ: [], pendIce: [], ready: true };
   showCallUI(d.from, !!d.video, `Ping ${d.video ? 'video' : 'voice'} call…`, true);
   ring('in');
   document.title = '📞 Incoming call · Ping';
-  if (document.hidden && 'Notification' in window && Notification.permission === 'granted') { try { const n = new Notification('📞 ' + name(d.from) + ' is calling', { body: 'Open Ping to answer', tag: 'call' }); n.onclick = () => { focus(); n.close() } } catch { } }
+  if (SET.notif && document.hidden && 'Notification' in window && Notification.permission === 'granted') { try { const n = new Notification('📞 ' + name(d.from) + ' is calling', { body: 'Open Ping to answer', tag: 'call' }); n.onclick = () => { focus(); n.close() } } catch { } }
   S.call.unsubDoc = F.onSnapshot(F.doc(db, 'pingCalls', id), snap => {
     const x = snap.data(); if (!x || S.call?.id !== id) return;
     if (x.status === 'ended' || x.status === 'missed') { if (!S.call.startAt && !S.call.accepted) toast('Missed call from ' + name(d.from)); cleanupCall() }

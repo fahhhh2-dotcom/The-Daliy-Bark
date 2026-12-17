@@ -181,6 +181,25 @@ form#composer,#recBar{display:flex;align-items:flex-end;gap:8px;padding:8px 12px
 .qa button{border:0;background:var(--fill);color:var(--blue);border-radius:12px;padding:8px 14px;min-width:84px;font-size:13px;display:flex;flex-direction:column;align-items:center;gap:3px}
 .qa svg{width:22px;height:22px}
 .list{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+body{font-size:var(--fs,17px)}
+.bub,#msg,.rn{font-size:var(--fs,17px)}
+.set h3{margin-bottom:6px}
+.sgrp{background:var(--fill);border-radius:12px;margin:6px 0 4px;overflow:hidden}
+.srow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;min-height:48px;width:100%;border:0;background:none;text-align:left;font-size:16px}
+.sgrp>*+*{border-top:1px solid var(--line)}
+.srow small{display:block;color:var(--soft);font-size:13px}
+.slbl{font-size:13px;color:var(--soft);margin:16px 4px 0;text-transform:uppercase;letter-spacing:.02em}
+.sw{appearance:none;width:51px;height:31px;border-radius:99px;background:light-dark(#e3e3e8,#39393d);position:relative;flex:none;cursor:pointer;transition:background .2s;margin:0}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px #0003;transition:translate .2s}
+.sw:checked{background:var(--green)}.sw:checked::after{translate:20px 0}
+.seg3{display:flex;background:light-dark(#e3e3e8,#1c1c1e);border-radius:9px;padding:2px;flex:none}
+.seg3 button{border:0;background:none;border-radius:7px;padding:6px 10px;font-size:13px;font-weight:600;min-height:32px}
+.seg3 button[aria-pressed=true]{background:var(--pop);box-shadow:0 1px 3px #0002}
+.dotc{display:flex;gap:8px;flex:none}
+.dotc button{width:28px;height:28px;border-radius:50%;border:3px solid transparent;padding:0}
+.dotc button[aria-pressed=true]{border-color:var(--ink)}
+.chev{color:var(--soft)}
 .toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));translate:-50% 0;background:#000d;color:#fff;padding:10px 16px;border-radius:12px;font-size:15px;z-index:30;max-width:90vw;text-align:center}
 
 /* calls */
@@ -233,7 +252,7 @@ form#composer,#recBar{display:flex;align-items:flex-end;gap:8px;padding:8px 12px
   <h1>Messages</h1>
   <div class="findw"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input class="find" id="find" type="search" placeholder="Search" aria-label="Search chats"></div>
   <ul id="rooms"></ul>
-  <button class="me" id="me" type="button"><span class="av" id="meAv">🙂</span><span><b id="meName">Loading…</b><span id="meSub">Profile &amp; settings</span></span></button>
+  <button class="me" id="me" type="button"><span class="av" id="meAv">🙂</span><span><b id="meName">Loading…</b><span id="meSub">Settings</span></span></button>
 </aside>
 
 <main id="main">
@@ -329,6 +348,43 @@ form#composer,#recBar{display:flex;align-items:flex-end;gap:8px;padding:8px 12px
     <button class="cbtn" id="cMute" type="button" aria-pressed="false"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>Mute</button>
     <button class="cbtn" id="cCam" type="button" aria-pressed="false" hidden><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="2.5" y="6" width="13" height="12" rx="3"/><path d="m15.5 10.5 6-3.5v10l-6-3.5z"/></svg></span>Camera off</button>
     <button class="cbtn end" id="cEnd" type="button"><span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 9c-3.4 0-6.6 1-9.2 2.9-.6.5-.8 1.3-.4 2l1.3 2.2c.4.7 1.3.9 2 .6l2.6-1.3c.5-.3.8-.8.8-1.4v-2c1-.3 1.9-.4 2.9-.4s1.9.1 2.9.4v2c0 .6.3 1.1.8 1.4l2.6 1.3c.7.3 1.6.1 2-.6l1.3-2.2c.4-.7.2-1.5-.4-2C18.6 10 15.4 9 12 9z"/></svg></span>End</button>
+  </div>
+</div>
+
+<div class="modal" id="sModal" role="dialog" aria-modal="true" aria-labelledby="sTitle">
+  <div class="card set" id="setCard">
+    <h3 id="sTitle">Settings</h3>
+    <div class="sgrp"><button class="srow" type="button" id="sProfile"><span style="display:flex;gap:12px;align-items:center"><span class="av" id="sAv" style="width:56px;height:56px">🙂</span><span><b id="sName">You</b><small id="sSub"></small></span></span><span class="chev">Edit ›</span></button></div>
+
+    <div class="slbl">Appearance</div>
+    <div class="sgrp">
+      <div class="srow"><span>Theme</span><span class="seg3" id="sTheme"><button type="button" data-v="auto">Auto</button><button type="button" data-v="light">Light</button><button type="button" data-v="dark">Dark</button></span></div>
+      <div class="srow"><span>Text size</span><span class="seg3" id="sSize"><button type="button" data-v="s" style="font-size:12px" aria-label="Small text">A</button><button type="button" data-v="m" style="font-size:15px" aria-label="Medium text">A</button><button type="button" data-v="l" style="font-size:19px" aria-label="Large text">A</button></span></div>
+      <div class="srow"><span>Bubble color</span><span class="dotc" id="sColor"></span></div>
+    </div>
+
+    <div class="slbl">Notifications</div>
+    <div class="sgrp">
+      <div class="srow"><span>Pop-up notifications<small id="sNotifSub">Show new messages and calls while Ping is open</small></span><input type="checkbox" class="sw" id="sNotif" aria-label="Pop-up notifications"></div>
+      <div class="srow"><span>Message sounds</span><input type="checkbox" class="sw" id="sSounds" aria-label="Message sounds"></div>
+      <div class="srow"><span>Ringtone</span><input type="checkbox" class="sw" id="sRing" aria-label="Ringtone"></div>
+    </div>
+
+    <div class="slbl">Privacy</div>
+    <div class="sgrp">
+      <div class="srow"><span>Send read receipts<small>Let people see "Read" when you've seen their message</small></span><input type="checkbox" class="sw" id="sReceipts" aria-label="Send read receipts"></div>
+      <div class="srow"><span>Friends can find me by email</span><input type="checkbox" class="sw" id="sFindE" aria-label="Friends can find me by email"></div>
+      <button class="srow" type="button" id="sBlockedBtn"><span>Blocked people</span><span class="chev" id="sBlockedN">0 ›</span></button>
+      <div id="sBlocked" hidden></div>
+    </div>
+
+    <div class="slbl">Account</div>
+    <div class="sgrp">
+      <div class="srow"><span>Signed in as<small id="sEmail"></small></span></div>
+      <button class="srow red" type="button" id="sSignOut">Sign out</button>
+    </div>
+    <p class="note" style="text-align:center">Ping · made by you</p>
+    <div class="acts" style="justify-content:flex-end"><button type="button" class="cta" id="sDone">Done</button></div>
   </div>
 </div>
 
