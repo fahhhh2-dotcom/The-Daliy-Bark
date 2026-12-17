@@ -18,7 +18,7 @@ const S = {
   q: '', pickEmo: '💬', pickFace: '😀', ctx: null, menuId: null, typers: [], mode: 'person', gPeople: [],
   pins: load('ping-pins', []), bootT: Date.now(), call: null, seenCalls: new Set(), unsubs: []
 };
-const SET = Object.assign({ theme: 'auto', size: 'm', accent: '#0a84ff', notif: true, sounds: true, ring: true }, load('ping-set', {}));
+const SET = Object.assign({ wall: 'none', theme: 'auto', size: 'm', accent: '#0a84ff', notif: true, sounds: true, ring: true }, load('ping-set', {}));
 let BLOCKED = load('ping-blocked', []);
 const ACCENTS = [['#0a84ff', 'Blue'], ['#34c759', 'Green'], ['#af52de', 'Purple'], ['#ff2d55', 'Pink'], ['#ff9500', 'Orange'], ['#5856d6', 'Indigo']];
 function applySettings() {
@@ -26,7 +26,10 @@ function applySettings() {
   if (SET.theme === 'auto') delete r.dataset.theme; else r.dataset.theme = SET.theme;
   r.style.setProperty('--fs', { s: '15px', m: '17px', l: '20px' }[SET.size] || '17px');
   r.style.setProperty('--blue', SET.accent);
+  if (SET.wall === 'none') delete $('main').dataset.wall; else $('main').dataset.wall = SET.wall;
 }
+const WALLS = [['none', 'None', 'var(--bg)'], ['sky', 'Sky', 'linear-gradient(#bfe0ff,#fff)'], ['sunset', 'Sunset', 'linear-gradient(#ffc2a3,#fff1d6)'], ['mint', 'Mint', 'linear-gradient(#b8f0d6,#f4fff9)'], ['grape', 'Grape', 'linear-gradient(#dcc6ff,#fbf7ff)'], ['night', 'Night', 'linear-gradient(#1b2350,#04060f)']];
+let MUTED = load('ping-muted', []);
 function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } }
 function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)) } catch { } }
 applySettings();
@@ -43,7 +46,7 @@ const onlyEmoji = s => !!s && /\p{Extended_Pictographic}/u.test(s) && /^(\p{Exte
 const safeImg = s => typeof s === 'string' && /^data:image\/(jpeg|png|webp|gif);base64,/.test(s) ? s : '';
 const safeAud = s => typeof s === 'string' && /^data:audio\/[a-z0-9.+-]+(;[a-z0-9=.+-]+)*;base64,/i.test(s) ? s : '';
 const callText = c => c.missed ? `Missed ${c.video ? 'video' : 'voice'} call` : `${c.video ? 'Video' : 'Voice'} call · ${dur(c.dur || 0)}`;
-const preview = m => m.call ? '📞 ' + callText(m.call) : m.audio ? '🎤 Voice message' : m.img ? '📷 Photo' + (m.text ? ': ' + m.text : '') : (m.text || '');
+const preview = m => m.poll ? '📊 ' + (m.text || 'Poll') : m.loc ? '📍 Location' : m.call ? '📞 ' + callText(m.call) : m.audio ? '🎤 Voice message' : m.img ? '📷 Photo' + (m.text ? ': ' + m.text : '') : (m.text || '');
 function toast(t, ms = 3000) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, ms) }
 function banner(t) { const b = $('banner'); b.textContent = t; b.hidden = !t }
 function errMsg(e, what) {
@@ -131,7 +134,7 @@ async function start(u) {
       if (ch.type !== 'removed' && c.lastBy && c.lastBy !== S.me && !BLOCKED.includes(c.lastBy) && c.lastT > S.bootT && c.lastT > (S.lastNote?.[ch.doc.id] || 0)) {
         (S.lastNote ||= {})[ch.doc.id] = c.lastT;
         const open = ch.doc.id === S.cur && !document.hidden;
-        if (!open) { blipGet(); notify(ch.doc.id, c) }
+        if (!open && !MUTED.includes(ch.doc.id)) { blipGet(); notify(ch.doc.id, c) }
       }
     }
     S.chats = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(c => Array.isArray(c.members));
@@ -170,22 +173,31 @@ function drawRooms() {
   const all = S.chats.filter(c => !blockedChat(c)), list = all.filter(c => !S.q || title(c).toLowerCase().includes(S.q) || (c.last || '').toLowerCase().includes(S.q));
   const n = all.filter(unread).length; document.title = n ? `(${n}) Ping` : 'Ping';
   if (!all.length) { $('rooms').innerHTML = '<li class="empty-side">No messages yet.<br>Tap the pencil to text someone by their email or phone number.</li>'; return }
-  $('rooms').innerHTML = list.map(c => `<li><button data-id="${esc(c.id)}" aria-current="${c.id === S.cur}">${unread(c) ? '<span class="unread" aria-label="Unread"></span>' : ''}<span class="av">${esc(pic(c))}</span><span class="txt"><span class="hd"><span class="rn">${S.pins.includes(c.id) ? '<span class="pin">📌 </span>' : ''}${esc(title(c))}</span><span class="rt">${esc(shortT(c.lastT))} ›</span></span><span class="rl">${c.last ? esc((c.lastBy && c.lastBy !== S.me && !c.dm ? name(c.lastBy) + ': ' : '') + c.last) : 'No messages yet'}</span></span></button></li>`).join('') || '<li class="empty-side">No results</li>';
+  $('rooms').innerHTML = list.map(c => `<li><button data-id="${esc(c.id)}" aria-current="${c.id === S.cur}">${unread(c) ? '<span class="unread" aria-label="Unread"></span>' : ''}<span class="av">${esc(pic(c))}</span><span class="txt"><span class="hd"><span class="rn">${S.pins.includes(c.id) ? '<span class="pin">📌 </span>' : ''}${esc(title(c))}</span><span class="rt">${MUTED.includes(c.id) ? '<span class="muteic">🔕</span> ' : ''}${esc(shortT(c.lastT))} ›</span></span><span class="rl">${c.last ? esc((c.lastBy && c.lastBy !== S.me && !c.dm ? name(c.lastBy) + ': ' : '') + c.last) : 'No messages yet'}</span></span></button></li>`).join('') || '<li class="empty-side">No results</li>';
 }
 $('rooms').addEventListener('click', e => { const b = e.target.closest('button[data-id]'); if (b) openRoom(b.dataset.id) });
 $('find').addEventListener('input', e => { S.q = e.target.value.trim().toLowerCase(); drawRooms() });
 
 /* ---------- open chat ---------- */
+function activeText(id) {
+  const u = S.users[id]; if (!u || u.hideSeen || !u.seen) return '';
+  const a = Date.now() - u.seen;
+  if (a < 150000) return 'Active now';
+  if (a < 3600e3) return 'Active ' + Math.round(a / 60e3) + 'm ago';
+  if (a < 864e5) return 'Active ' + Math.round(a / 3600e3) + 'h ago';
+  return '';
+}
+setInterval(() => { if (S.cur) drawHeader() }, 30000);
 function drawHeader() {
   const c = chatOf(S.cur);
   if (!c) { $('tAv').textContent = '💬'; $('tName').textContent = 'Ping'; $('tSub').textContent = ''; $('callBtns').hidden = true; return }
   $('tAv').textContent = pic(c); $('tName').textContent = title(c);
-  $('tSub').textContent = c.dm ? '' : c.members.length + ' people';
+  $('tSub').textContent = c.dm ? activeText(other(c)) : c.members.length + ' people';
   $('callBtns').hidden = !c.dm;
 }
 function openRoom(id) {
   const c = chatOf(id); if (!c) return;
-  S.cur = id; $('app').classList.add('chat'); closeMenu(); setCtx(null); stopTyping();
+  S.cur = id; S.openT = Date.now(); $('app').classList.add('chat'); closeMenu(); setCtx(null); stopTyping();
   drawHeader(); $('msg').disabled = false;
   if (matchMedia('(min-width:761px)').matches) $('msg').focus();
   drawRooms();
@@ -236,15 +248,23 @@ function drawMsgs(stick = true) {
     const first = newStamp || p.by !== m.by || p.call;
     const last = !n || n.by !== m.by || n.call || dayKey(n.t) !== dayKey(m.t) || n.t - m.t > 15 * 60e3;
     if (!mine && first && !c.dm) out += `<div class="who">${esc(name(m.by))}</div>`;
-    const img = safeImg(m.img), aud = safeAud(m.audio), big = !img && !aud && !m.reply && onlyEmoji(m.text);
+    const img = safeImg(m.img), aud = safeAud(m.audio), poll = m.poll && Array.isArray(m.poll.o) ? m.poll : null, loc = m.loc && isFinite(m.loc.lat) && isFinite(m.loc.lng) ? m.loc : null;
+    const big = !img && !aud && !poll && !loc && !m.reply && !m.fwd && onlyEmoji(m.text);
     const re = Object.entries(m.re || {}).filter(([, v]) => TAPS.includes(v));
     const counts = {}; re.forEach(([, v]) => counts[v] = (counts[v] || 0) + 1);
     const reH = re.length ? `<span class="re">${Object.entries(counts).map(([k, ct]) => esc(k) + (ct > 1 ? ct : '')).join(' ')}</span>` : '';
+    const fw = m.fwd ? '<span class="fwd">↪ Forwarded</span>' : '';
     const q = m.reply ? `<span class="q"><b>${esc(name(m.reply.by))}</b>${esc(m.reply.text)}</span>` : '';
     let body, cls = 'bub';
-    if (img) { body = `<img src="${img}" alt="Photo from ${esc(name(m.by))}" loading="lazy">${m.text ? `<span class="cap">${esc(m.text)}</span>` : ''}`; cls += ' pic' }
+    if (poll) {
+      const votes = Object.entries(m.re || {}).filter(([, v]) => /^p[0-3]$/.test(v)), tot = votes.length, myv = m.re?.[S.me];
+      body = `<span class="poll"><b>📊 ${esc(m.text)}</b>${poll.o.slice(0, 4).map((o, k) => { const n = votes.filter(([, v]) => v === 'p' + k).length, pc = tot ? Math.round(n / tot * 100) : 0; return `<button type="button" class="popt" data-vote="${k}" aria-pressed="${myv === 'p' + k}"><i style="width:${pc}%"></i><span><span>${esc(o)}</span><span>${n}</span></span></button>` }).join('')}<span class="pmeta">${tot} vote${tot === 1 ? '' : 's'} · tap to vote</span></span>`;
+      if (last) cls += ' tail';
+    }
+    else if (loc) { const u = `https://www.google.com/maps?q=${(+loc.lat).toFixed(5)},${(+loc.lng).toFixed(5)}`; body = `${fw}<a class="loc" href="${u}" target="_blank" rel="noopener"><span class="pinic">📍</span><span><b>${mine ? 'My' : esc(name(m.by)) + "'s"} location</b><small>Open in Maps ›</small></span></a>`; if (last) cls += ' tail' }
+    else if (img) { body = `${fw}<img src="${img}" alt="Photo from ${esc(name(m.by))}" loading="lazy">${m.text ? `<span class="cap">${esc(m.text)}</span>` : ''}`; cls += ' pic' }
     else if (aud) { body = `${q}<audio controls preload="metadata" src="${aud}"></audio>`; if (last) cls += ' tail' }
-    else { body = `${q}${esc(m.text)}${m.edited ? '<span class="ed">Edited</span>' : ''}`; if (big) cls += ' big'; else if (last) cls += ' tail' }
+    else { body = `${fw}${q}${esc(m.text)}${m.edited ? '<span class="ed">Edited</span>' : ''}`; if (big) cls += ' big'; else if (last) cls += ' tail' }
     out += `<div class="row${mine ? ' mine' : ''}${first && !newStamp && mine ? ' gap' : ''}${re.length ? ' hasre' : ''}">${mine ? '' : `<span class="face${last ? '' : ' hide'}">${esc(face(m.by))}</span>`}<div class="${cls}" data-m="${esc(m.id)}" tabindex="0" role="button" title="${esc(fmtT(m.t))} · tap for reactions">${reH}${body}</div></div>`;
   });
   const lm = [...M].reverse().find(m => !m.call);
@@ -256,6 +276,8 @@ function drawMsgs(stick = true) {
   }
   box.innerHTML = out + '<div id="typing"></div>';
   drawTyping();
+  const fx = M.find(m => m.fx === 'confetti' && m.t > (S.openT || 0) - 1500 && !(S.played ||= new Set()).has(m.id));
+  if (fx) { S.played.add(fx.id); confetti() }
   if (stick || near) box.scrollTop = box.scrollHeight;
 }
 function drawTyping() {
@@ -267,7 +289,9 @@ setInterval(drawTyping, 3000);
 $('msgs').addEventListener('click', e => {
   if (e.target.closest('[data-new]')) return openNew();
   const rc = e.target.closest('[data-recall]'); if (rc) return startCall(rc.dataset.recall === '1');
-  if (e.target.closest('audio')) return;
+  if (e.target.closest('audio') || e.target.closest('.loc')) return;
+  const pv = e.target.closest('[data-vote]');
+  if (pv) { const id = pv.closest('[data-m]').dataset.m, m = S.msgs.find(x => x.id === id); if (m) { const k = 'p' + pv.dataset.vote, re = { ...(m.re || {}) }; if (re[S.me] === k) delete re[S.me]; else re[S.me] = k; F.updateDoc(F.doc(db, 'pingChats', S.cur, 'messages', id), { re }).catch(er => toast(errMsg(er, 'vote'))) } return }
   const b = e.target.closest('[data-m]'); if (b) { e.stopPropagation(); openMenu(b.dataset.m, b) }
 });
 $('msgs').addEventListener('keydown', e => { const b = e.target.closest('[data-m]'); if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openMenu(b.dataset.m, b) } });
@@ -277,8 +301,10 @@ function openMenu(id, el) {
   const m = S.msgs.find(x => x.id === id); if (!m) return;
   S.menuId = id; const mine = m.by === S.me, my = m.re?.[S.me];
   $('tbs').innerHTML = TAPS.map(t => `<button type="button" data-tb="${t}" aria-pressed="${my === t}" aria-label="React ${t}">${t}</button>`).join('');
+  $('tbs').hidden = !!m.poll;
   const mn = $('menu');
-  mn.querySelector('[data-act=edit]').hidden = !mine || !!m.img || !!m.audio;
+  mn.querySelector('[data-act=edit]').hidden = !mine || !!m.img || !!m.audio || !!m.poll || !!m.loc;
+  mn.querySelector('[data-act=fwd]').hidden = !!m.poll;
   mn.querySelector('[data-act=del]').hidden = !mine;
   mn.querySelector('[data-act=copy]').hidden = !m.text;
   mn.hidden = false;
@@ -297,6 +323,7 @@ $('menu').addEventListener('click', e => {
   closeMenu();
   if (a === 'reply') setCtx({ type: 'reply', id: m.id, by: m.by, text: preview(m).slice(0, 120) });
   if (a === 'edit') { setCtx({ type: 'edit', id: m.id }); $('msg').value = m.text; syncSend() }
+  if (a === 'fwd') openForward(m);
   if (a === 'copy') navigator.clipboard?.writeText(m.text).then(() => toast('Copied')).catch(() => { });
   if (a === 'del') F.deleteDoc(F.doc(db, 'pingChats', S.cur, 'messages', m.id)).catch(e => toast(errMsg(e, 'delete that')));
 });
@@ -320,6 +347,7 @@ async function send(extra, cid = S.cur) {
     await F.addDoc(F.collection(db, 'pingChats', c.id, 'messages'), m);
     await F.updateDoc(F.doc(db, 'pingChats', c.id), { last: preview(m).slice(0, 90), lastBy: S.me, lastT: t, ['read.' + S.me]: t });
     if (!m.call) blipSend();
+    if (m.fx === 'confetti') { S.played ||= new Set(); confetti() }
   } catch (e) { toast(errMsg(e, 'send that'), 4500); if (m.text && !extra.img && !$('msg').value) { $('msg').value = m.text; syncSend() } }
 }
 function syncSend() {
@@ -349,7 +377,45 @@ $('emoT').addEventListener('click', () => $('emoBar').classList.toggle('on'));
 $('emoPick').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || $('msg').disabled) return; $('msg').value += b.textContent; syncSend(); $('msg').focus() });
 
 /* ---------- photos (shrunk to fit inside a message) ---------- */
-$('picBtn').addEventListener('click', () => { if (S.cur) $('picIn').click() });
+$('picBtn').addEventListener('click', e => {
+  if (!S.cur) return; e.stopPropagation();
+  const at = $('attach'); if (!at.hidden) return at.hidden = true;
+  at.hidden = false; const r = $('picBtn').getBoundingClientRect();
+  at.style.left = Math.max(8, r.left) + 'px'; at.style.top = (r.top - at.offsetHeight - 8) + 'px';
+});
+document.addEventListener('click', e => { if (!e.target.closest('#attach')) $('attach').hidden = true });
+$('attach').addEventListener('click', e => {
+  const a = e.target.closest('[data-at]')?.dataset.at; if (!a) return; $('attach').hidden = true;
+  if (a === 'photo') $('picIn').click();
+  if (a === 'loc') shareLoc();
+  if (a === 'poll') { ['pollQ', 'po0', 'po1', 'po2', 'po3'].forEach(i => $(i).value = ''); $('pollModal').classList.add('on'); $('pollQ').focus() }
+  if (a === 'fx') { const v = $('msg').value.trim(); if (!v) { toast('Type a message first, then send it with confetti 🎉'); return $('msg').focus() } $('msg').value = ''; syncSend(); stopTyping(); send({ text: v, fx: 'confetti' }) }
+});
+function shareLoc() {
+  if (!navigator.geolocation) return toast("This browser can't share location.");
+  toast('Finding your location…');
+  navigator.geolocation.getCurrentPosition(p => send({ loc: { lat: +p.coords.latitude.toFixed(5), lng: +p.coords.longitude.toFixed(5) } }), () => toast('Location is blocked. Allow it in your browser to share.'), { enableHighAccuracy: true, timeout: 15000 });
+}
+$('pollX').addEventListener('click', () => $('pollModal').classList.remove('on'));
+$('pollModal').addEventListener('click', e => { if (e.target.id === 'pollModal') $('pollModal').classList.remove('on') });
+$('pollForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const q = $('pollQ').value.trim(), o = ['po0', 'po1', 'po2', 'po3'].map(i => $(i).value.trim()).filter(Boolean);
+  if (!q || o.length < 2) return toast('Add a question and at least 2 choices.');
+  $('pollModal').classList.remove('on'); send({ text: q, poll: { o } });
+});
+function confetti() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const box = document.createElement('div'); box.className = 'confetti';
+  const E = ['🎉', '🎊', '✨', '🥳', '⭐', '💙'];
+  box.innerHTML = Array.from({ length: 60 }, () => `<i style="left:${Math.random() * 100}%;animation-duration:${2 + Math.random() * 2}s;animation-delay:${Math.random() * .8}s">${E[Math.floor(Math.random() * E.length)]}</i>`).join('');
+  document.body.append(box); setTimeout(() => box.remove(), 5000);
+}
+function openForward(m) {
+  const list = S.chats.filter(c => !blockedChat(c));
+  $('info').innerHTML = `<h3>Forward to…</h3><div class="list">${list.map(c => `<button type="button" class="mem" data-fto="${esc(c.id)}"><span class="av">${esc(pic(c))}</span><span><b>${esc(title(c))}</b></span></button>`).join('')}</div><div class="acts" style="justify-content:flex-end"><button type="button" class="ghost" data-i="close">Cancel</button></div>`;
+  S.fwdMsg = m; $('iModal').classList.add('on');
+}
 $('picIn').addEventListener('change', async e => {
   const f = e.target.files?.[0]; e.target.value = ''; if (!f || !S.cur) return;
   try {
@@ -412,7 +478,7 @@ $('roomEmo').addEventListener('click', e => { const b = e.target.closest('button
 $('newBtn').addEventListener('click', openNew);
 $('cancel').addEventListener('click', () => $('modal').classList.remove('on'));
 for (const id of ['modal', 'pModal', 'iModal']) $(id).addEventListener('click', e => { if (e.target.id === id && (id !== 'pModal' || S.users[S.me])) $(id).classList.remove('on') });
-addEventListener('keydown', e => { if (e.key === 'Escape') { closeMenu(); closeSettings(); $('modal').classList.remove('on'); $('iModal').classList.remove('on'); if (S.users[S.me]) $('pModal').classList.remove('on') } });
+addEventListener('keydown', e => { if (e.key === 'Escape') { closeMenu(); $('attach').hidden = true; $('pollModal').classList.remove('on'); closeSettings(); $('modal').classList.remove('on'); $('iModal').classList.remove('on'); if (S.users[S.me]) $('pModal').classList.remove('on') } });
 async function doFind() {
   const r = await lookup($('to').value), f = $('found');
   if (r.err) { f.innerHTML = `<p class="miss">${esc(r.err)}</p>`; return }
@@ -451,12 +517,19 @@ $('newForm').addEventListener('submit', async e => {
 
 /* ---------- chat details ---------- */
 $('midBtn').addEventListener('click', openInfo);
+$('info').addEventListener('input', e => {
+  if (e.target.id !== 'iSearch') return;
+  const q = e.target.value.trim().toLowerCase(), res = $('iRes');
+  if (q.length < 2) { res.innerHTML = ''; return }
+  const hits = S.msgs.filter(m => (m.text || '').toLowerCase().includes(q)).slice(-30).reverse();
+  res.innerHTML = hits.length ? hits.map(m => `<button type="button" data-goto="${esc(m.id)}"><small>${esc(name(m.by))} · ${esc(shortT(m.t))}</small>${esc(m.text.slice(0, 120))}</button>`).join('') : '<p class="miss">No messages found</p>';
+});
 function openInfo() {
   const c = chatOf(S.cur); if (!c) return;
   const pinned = S.pins.includes(c.id);
   let h = `<div class="ihead"><div class="av">${esc(pic(c))}</div><h4>${esc(title(c))}</h4>`;
   if (c.dm) { const p = S.users[other(c)] || {}; h += `<small>${esc([p.eMask, p.pMask].filter(Boolean).join(' · '))}</small>` } else h += `<small>${c.members.length} people</small>`;
-  h += `</div><div class="qa">${c.dm ? `<button type="button" data-i="audio">${SVG_PHONE}Call</button><button type="button" data-i="video">${SVG_VID}Video</button>` : ''}<button type="button" data-i="pin">📌<span>${pinned ? 'Unpin' : 'Pin'}</span></button></div>`;
+  h += `</div><div class="qa">${c.dm ? `<button type="button" data-i="audio">${SVG_PHONE}Call</button><button type="button" data-i="video">${SVG_VID}Video</button>` : ''}<button type="button" data-i="pin">📌<span>${pinned ? 'Unpin' : 'Pin'}</span></button><button type="button" data-i="mute">${MUTED.includes(c.id) ? '🔔' : '🔕'}<span>${MUTED.includes(c.id) ? 'Unmute' : 'Mute'}</span></button></div><label for="iSearch">Search this chat</label><input id="iSearch" type="search" placeholder="Find a message"><div class="srch" id="iRes"></div>`;
   if (!c.dm) {
     h += `<label for="gRename">Group name</label><div class="tor"><input id="gRename" maxlength="40" value="${esc(c.name || '')}"><button type="button" class="ghost" data-i="rename">Save</button></div>`;
     h += `<label>People</label><div class="list">${c.members.map(id => `<div class="mem"><span class="av">${esc(face(id))}</span><span><b>${esc(name(id))}</b><small>${esc(S.users[id]?.eMask || '')}</small></span></div>`).join('')}</div>`;
@@ -466,11 +539,19 @@ function openInfo() {
   $('info').innerHTML = h; $('iModal').classList.add('on');
 }
 $('info').addEventListener('click', async e => {
+  const ft = e.target.closest('[data-fto]');
+  if (ft && S.fwdMsg) {
+    const m = S.fwdMsg, x = { fwd: true, text: m.text || '' }; if (m.img) x.img = m.img; if (m.audio) x.audio = m.audio; if (m.loc) x.loc = m.loc;
+    S.fwdMsg = null; $('iModal').classList.remove('on'); await send(x, ft.dataset.fto); toast('Forwarded to ' + title(chatOf(ft.dataset.fto))); return;
+  }
+  const hit = e.target.closest('[data-goto]');
+  if (hit) { $('iModal').classList.remove('on'); const el = document.querySelector(`[data-m="${CSS.escape(hit.dataset.goto)}"]`); if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash') } return }
   const a = e.target.closest('[data-i]')?.dataset.i; if (!a) return;
   const c = chatOf(S.cur); if (!c) return;
   const ref = F.doc(db, 'pingChats', c.id);
   if (a === 'close') $('iModal').classList.remove('on');
   if (a === 'audio' || a === 'video') { $('iModal').classList.remove('on'); startCall(a === 'video') }
+  if (a === 'mute') { MUTED = MUTED.includes(c.id) ? MUTED.filter(x => x !== c.id) : [...MUTED, c.id]; save('ping-muted', MUTED); drawRooms(); openInfo(); toast(MUTED.includes(c.id) ? 'Muted — no sounds or pop-ups from this chat' : 'Unmuted') }
   if (a === 'pin') { S.pins = S.pins.includes(c.id) ? S.pins.filter(x => x !== c.id) : [c.id, ...S.pins]; save('ping-pins', S.pins); sortChats(); drawRooms(); openInfo() }
   if (a === 'rename') { const n = $('gRename').value.trim(); if (!n) return; F.updateDoc(ref, { name: n }).then(() => toast('Renamed')).catch(er => toast(errMsg(er, 'rename'))) }
   if (a === 'add') {
@@ -529,6 +610,8 @@ function drawSettings() {
   const perm = 'Notification' in window ? Notification.permission : 'none';
   $('sNotif').checked = SET.notif && perm === 'granted'; $('sNotif').disabled = perm === 'none';
   $('sNotifSub').textContent = perm === 'denied' ? 'Blocked in your browser settings — allow notifications for this site there' : perm === 'none' ? 'Not available in this browser' : 'Show new messages and calls while Ping is open';
+  $('sWall').innerHTML = WALLS.map(([v, n, bg]) => `<button type="button" data-w="${v}" style="background:${bg};${v === 'none' ? 'box-shadow:inset 0 0 0 1px var(--line)' : ''}" aria-label="${n} wallpaper" aria-pressed="${SET.wall === v}"></button>`).join('');
+  $('sSeen').checked = !p.hideSeen; $('sSeen').disabled = !S.users[S.me];
   $('sSounds').checked = SET.sounds; $('sRing').checked = SET.ring;
   $('sReceipts').checked = !p.noRead; $('sFindE').checked = !!p.eh || !S.users[S.me];
   $('sReceipts').disabled = $('sFindE').disabled = !S.users[S.me];
@@ -562,6 +645,10 @@ $('sBlocked').addEventListener('click', e => { const b = e.target.closest('[data
 $('sProfile').addEventListener('click', () => { closeSettings(); openProfile(false) });
 $('sSignOut').addEventListener('click', () => { closeSettings(); A.signOut(auth) });
 $('sDone').addEventListener('click', closeSettings);
+$('sWall').addEventListener('click', e => { const b = e.target.closest('[data-w]'); if (b) setSet('wall', b.dataset.w) });
+$('sSeen').addEventListener('change', e => patchProfile(e.target.checked ? { hideSeen: false, seen: Date.now() } : { hideSeen: true }));
+// "Active now": let friends know you're here (once a minute while Ping is open)
+setInterval(() => { const p = S.users[S.me]; if (p && !p.hideSeen && !document.hidden && (!p.seen || Date.now() - p.seen > 55000)) F.setDoc(F.doc(db, 'pingUsers', S.me), { ...p, seen: Date.now() }).catch(() => { }) }, 20000);
 $('sModal').addEventListener('click', e => { if (e.target.id === 'sModal') closeSettings() });
 $('pCancel').addEventListener('click', () => $('pModal').classList.remove('on'));
 $('signOut').addEventListener('click', () => { $('pModal').classList.remove('on'); A.signOut(auth) });
@@ -571,7 +658,7 @@ $('pForm').addEventListener('submit', async e => {
   if (!n) return $('pName').focus();
   if (ph && !isPhone(ph)) { $('pNote').textContent = "That phone number doesn't look right."; return $('pPhone').focus() }
   const old = S.users[S.me] || {};
-  const p = { name: n, emoji: S.pickFace, eh: '', eMask: '', ph: old.ph || '', pMask: old.pMask || '', t: Date.now(), ...(old.noRead ? { noRead: true } : {}) };
+  const p = { name: n, emoji: S.pickFace, eh: '', eMask: '', ph: old.ph || '', pMask: old.pMask || '', t: Date.now(), ...(old.noRead ? { noRead: true } : {}), ...(old.hideSeen ? { hideSeen: true } : {}) };
   if ($('pFindE').checked && S.email) { p.eh = await sha('e:' + normEmail(S.email)); p.eMask = maskE(normEmail(S.email)) }
   if (ph) { const d = normPhone(ph); p.ph = await sha('p:' + d); p.pMask = maskP(d) }
   try { await F.setDoc(F.doc(db, 'pingUsers', S.me), p); $('pModal').classList.remove('on'); toast('Profile saved') }

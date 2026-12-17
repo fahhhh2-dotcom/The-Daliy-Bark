@@ -200,6 +200,44 @@ body{font-size:var(--fs,17px)}
 .dotc button{width:28px;height:28px;border-radius:50%;border:3px solid transparent;padding:0}
 .dotc button[aria-pressed=true]{border-color:var(--ink)}
 .chev{color:var(--soft)}
+/* more features */
+main[data-wall] #msgs{background-attachment:local}
+main[data-wall=sky] #msgs{background:linear-gradient(light-dark(#e3f1ff,#0b1d33),light-dark(#fff,#000))}
+main[data-wall=sunset] #msgs{background:linear-gradient(light-dark(#ffe1d1,#3a1a12),light-dark(#fff5e6,#140a08))}
+main[data-wall=mint] #msgs{background:linear-gradient(light-dark(#dcf7ea,#0c2a1e),light-dark(#f4fff9,#050f0b))}
+main[data-wall=grape] #msgs{background:linear-gradient(light-dark(#efe3ff,#221236),light-dark(#fbf7ff,#0b0612))}
+main[data-wall=night] #msgs{background:radial-gradient(circle at 20% 15%,#fff8 1px,transparent 2px) 0 0/90px 90px,radial-gradient(circle at 70% 60%,#fff6 1px,transparent 2px) 0 0/130px 130px,linear-gradient(#0d1430,#04060f)}
+main[data-wall=night] .stamp,main[data-wall=night] .who,main[data-wall=night] .deliv,main[data-wall=night] .tyn{color:#c8cbe0}
+main[data-wall] .tail::before,main[data-wall] .tail::after{display:none}
+.walls button{width:28px;height:28px}
+.fwd{display:block;font-size:12px;opacity:.75;font-style:italic;margin-bottom:2px}
+.loc{display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit}
+.loc .pinic{font-size:30px}
+.loc b{display:block}
+.loc small{opacity:.8;font-size:13px}
+.poll{min-width:220px}
+.poll b{display:block;margin-bottom:8px}
+.popt{display:block;width:100%;position:relative;border:0;border-radius:10px;background:#0000001a;margin-top:6px;padding:8px 10px;text-align:left;overflow:hidden;font-size:15px;color:inherit}
+.mine .popt{background:#ffffff33}
+.popt i{position:absolute;inset:0 auto 0 0;background:#ffffff40;border-radius:10px}
+.row:not(.mine) .popt i{background:light-dark(#0a84ff33,#0a84ff55)}
+.popt span{position:relative;display:flex;justify-content:space-between;gap:8px}
+.popt[aria-pressed=true]{outline:2px solid currentColor}
+.pmeta{display:block;font-size:12px;opacity:.75;margin-top:6px}
+.flash{animation:fl 1.6s}
+@keyframes fl{0%,40%{box-shadow:0 0 0 4px var(--sun,#ffcc00)}100%{box-shadow:0 0 0 0 transparent}}
+.attach{position:fixed;z-index:8;background:var(--pop);border-radius:14px;box-shadow:0 8px 30px #0004;padding:6px;width:230px}
+.attach button{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;padding:10px 12px;border-radius:8px;font-size:16px;min-height:44px;text-align:left}
+.attach button:hover{background:var(--fill)}
+.attach span{font-size:22px;width:28px;text-align:center}
+.confetti{position:fixed;inset:0;pointer-events:none;z-index:40;overflow:hidden}
+.confetti i{position:absolute;top:-40px;font-style:normal;font-size:26px;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(540deg)}}
+.muteic{font-size:12px;margin-left:4px}
+.srch{display:flex;flex-direction:column;gap:6px;margin-top:8px;max-height:220px;overflow-y:auto}
+.srch button{border:0;background:var(--fill);border-radius:10px;padding:8px 10px;text-align:left;font-size:14px}
+.srch small{display:block;color:var(--soft);font-size:12px}
+.pollo{display:flex;gap:8px;margin-top:6px}
 .toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));translate:-50% 0;background:#000d;color:#fff;padding:10px 16px;border-radius:12px;font-size:15px;z-index:30;max-width:90vw;text-align:center}
 
 /* calls */
@@ -270,7 +308,7 @@ body{font-size:var(--fs,17px)}
   <div id="ctx" hidden><span id="ctxT"></span><button type="button" class="xbtn" id="ctxX" aria-label="Cancel">✕</button></div>
   <div id="recBar" hidden><button type="button" class="xbtn" id="recX" aria-label="Cancel recording">✕</button><span class="recdot"></span><span id="recT">0:00</span><button type="button" class="cta" id="recSend">Send</button></div>
   <form id="composer" autocomplete="off">
-    <button type="button" class="cb" id="picBtn" aria-label="Send a photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="15" rx="3"/><circle cx="9" cy="11" r="2"/><path d="m21 17-5-5-9 8"/></svg></button>
+    <button type="button" class="cb" id="picBtn" aria-label="Photos, location, polls and more" aria-haspopup="menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
     <input type="file" id="picIn" accept="image/*" hidden>
     <button type="button" class="cb" id="emoT" aria-label="Emoji">😀</button>
     <div class="pill">
@@ -285,6 +323,7 @@ body{font-size:var(--fs,17px)}
   <div class="tbs" id="tbs"></div>
   <button type="button" data-act="reply">Reply</button>
   <button type="button" data-act="copy">Copy</button>
+  <button type="button" data-act="fwd">Forward</button>
   <button type="button" data-act="edit">Edit</button>
   <button type="button" data-act="del" class="red">Delete</button>
 </div>
@@ -331,6 +370,27 @@ body{font-size:var(--fs,17px)}
   </form>
 </div>
 
+<div class="attach" id="attach" hidden role="menu">
+  <button type="button" data-at="photo"><span>📷</span>Photo</button>
+  <button type="button" data-at="loc"><span>📍</span>My location</button>
+  <button type="button" data-at="poll"><span>📊</span>Poll</button>
+  <button type="button" data-at="fx"><span>🎉</span>Send with confetti</button>
+</div>
+
+<div class="modal" id="pollModal" role="dialog" aria-modal="true" aria-labelledby="pollT">
+  <form class="card" id="pollForm">
+    <h3 id="pollT">New Poll</h3>
+    <label for="pollQ">Question</label>
+    <input id="pollQ" maxlength="120" placeholder="Where should we eat?" required>
+    <label>Choices</label>
+    <input id="po0" maxlength="40" placeholder="Choice 1" required>
+    <div class="pollo"><input id="po1" maxlength="40" placeholder="Choice 2" required></div>
+    <div class="pollo"><input id="po2" maxlength="40" placeholder="Choice 3 (optional)"></div>
+    <div class="pollo"><input id="po3" maxlength="40" placeholder="Choice 4 (optional)"></div>
+    <div class="acts"><button type="button" class="ghost" id="pollX">Cancel</button><button class="cta">Send poll</button></div>
+  </form>
+</div>
+
 <div class="modal" id="iModal" role="dialog" aria-modal="true" aria-label="Chat details">
   <div class="card" id="info"></div>
 </div>
@@ -361,6 +421,7 @@ body{font-size:var(--fs,17px)}
       <div class="srow"><span>Theme</span><span class="seg3" id="sTheme"><button type="button" data-v="auto">Auto</button><button type="button" data-v="light">Light</button><button type="button" data-v="dark">Dark</button></span></div>
       <div class="srow"><span>Text size</span><span class="seg3" id="sSize"><button type="button" data-v="s" style="font-size:12px" aria-label="Small text">A</button><button type="button" data-v="m" style="font-size:15px" aria-label="Medium text">A</button><button type="button" data-v="l" style="font-size:19px" aria-label="Large text">A</button></span></div>
       <div class="srow"><span>Bubble color</span><span class="dotc" id="sColor"></span></div>
+      <div class="srow"><span>Chat wallpaper</span><span class="dotc walls" id="sWall"></span></div>
     </div>
 
     <div class="slbl">Notifications</div>
@@ -374,6 +435,7 @@ body{font-size:var(--fs,17px)}
     <div class="sgrp">
       <div class="srow"><span>Send read receipts<small>Let people see "Read" when you've seen their message</small></span><input type="checkbox" class="sw" id="sReceipts" aria-label="Send read receipts"></div>
       <div class="srow"><span>Friends can find me by email</span><input type="checkbox" class="sw" id="sFindE" aria-label="Friends can find me by email"></div>
+      <div class="srow"><span>Show when I'm active<small>Friends see "Active now" in your chat</small></span><input type="checkbox" class="sw" id="sSeen" aria-label="Show when I'm active"></div>
       <button class="srow" type="button" id="sBlockedBtn"><span>Blocked people</span><span class="chev" id="sBlockedN">0 ›</span></button>
       <div id="sBlocked" hidden></div>
     </div>
