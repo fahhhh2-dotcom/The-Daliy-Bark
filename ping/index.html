@@ -3,15 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#ffffff">
-<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Ping">
 <title>Ping</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a84ff'/%3E%3Cpath d='M32 14c-11 0-20 7-20 16 0 5 3 10 8 13l-2 7 8-4c2 .4 4 .6 6 .6 11 0 20-7 20-16s-9-16-20-16z' fill='%23fff'/%3E%3C/svg%3E">
 <style>
-:root{color-scheme:light;--bg:light-dark(#fff,#000);--side:light-dark(#fff,#1c1c1e);--line:light-dark(#d8d8dc,#38383a);--ink:light-dark(#000,#fff);--soft:light-dark(#8a8a8e,#8d8d93);--blue:#0a84ff;--green:#34c759;--red:#ff3b30;--them:light-dark(#e9e9eb,#262629);--fill:light-dark(#eeeef0,#2c2c2e);--bar:light-dark(#f7f7f8ee,#1c1c1eee);--pop:light-dark(#fff,#2c2c2e)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#000);--side:light-dark(#fff,#1c1c1e);--line:light-dark(#d8d8dc,#38383a);--ink:light-dark(#000,#fff);--soft:light-dark(#8a8a8e,#8d8d93);--blue:#0a84ff;--green:#34c759;--red:#ff3b30;--them:light-dark(#e9e9eb,#262629);--fill:light-dark(#eeeef0,#2c2c2e);--bar:light-dark(#f7f7f8ee,#1c1c1eee);--pop:light-dark(#fff,#2c2c2e)}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.3 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}
