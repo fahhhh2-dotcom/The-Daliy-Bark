@@ -716,6 +716,7 @@ function drawSettings() {
   $('sSounds').checked = SET.sounds; $('sRing').checked = SET.ring;
   $('sTone').innerHTML = Object.entries(TONES).filter(([k]) => k !== 'custom' || customTone()).map(([k, [n]]) => `<option value="${k}"${(SET.tone || 'classic') === k ? ' selected' : ''}>${esc(n)}</option>`).join('');
   $('sToneUp').textContent = customTone() ? 'Change' : 'Upload';
+  $('sQual').innerHTML = Object.entries(QUAL).map(([k, [n]]) => `<option value="${k}"${(SET.qual || '4k') === k ? ' selected' : ''}>${esc(n)}</option>`).join('');
   $('sReceipts').checked = !p.noRead; $('sReceipts').disabled = !S.users[S.me];
   $('sBlockedN').textContent = BLOCKED.length + ' ›';
   $('sBlocked').innerHTML = BLOCKED.length ? BLOCKED.map(id => `<div class="srow"><span style="display:flex;gap:10px;align-items:center"><span class="av" style="width:34px;height:34px;font-size:17px">${esc(face(id))}</span>${esc(S.users[id]?.name || 'Someone')}</span><button type="button" class="ghost" data-unblock="${esc(id)}">Unblock</button></div>`).join('') : '<div class="srow"><small>Nobody is blocked. Block someone from a chat\'s details.</small></div>';
@@ -729,6 +730,7 @@ $('sSize').addEventListener('click', e => { const b = e.target.closest('[data-v]
 $('sColor').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) setSet('accent', b.dataset.c) });
 $('sSounds').addEventListener('change', e => { setSet('sounds', e.target.checked); if (e.target.checked) blipSend() });
 $('sRing').addEventListener('change', e => setSet('ring', e.target.checked));
+$('sQual').addEventListener('change', e => setSet('qual', e.target.value));
 $('sTone').addEventListener('change', e => { setSet('tone', e.target.value); stopRing(); playTone(e.target.value, false) });
 $('sTonePlay').addEventListener('click', () => { stopRing(); playTone(SET.tone || 'classic', false) });
 $('sToneUp').addEventListener('click', () => $('sToneIn').click());
@@ -796,7 +798,7 @@ function showCallUI(who, video, status, incoming) {
 function hideCallUI() { $('rImg').hidden = true; if ($('rImg').src.startsWith('blob:')) URL.revokeObjectURL($('rImg').src); $('rImg').removeAttribute('src'); $('cSound').hidden = true; $('callUI').hidden = true; $('rVid').srcObject = null; $('lVid').srcObject = null; $('rAud').srcObject = null; $('rVid').hidden = $('lVid').hidden = true }
 async function getMedia(video) {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error('nomedia');
-  return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: video ? { facingMode: S.facing || 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60, max: 60 } } : false });
+  return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: video ? camVideo(S.facing) : false });
 }
 async function iceConfig() {
   if (S.ice && Date.now() - S.ice.at < 3600e3) return S.ice.cfg;
@@ -820,7 +822,7 @@ function makePC(callId, video) {
   pc.onconnectionstatechange = () => {
     const s = pc.connectionState;
     if (s === 'connected' && !C.startAt) { C.startAt = Date.now(); stopRing(); tick(); $('callUI').classList.remove('ringing') }
-    if (s === 'connected') boostVideo(pc);
+    if (s === 'connected') { boostVideo(pc); showQuality(C) }
     if (s === 'disconnected' && C.startAt) $('cStat').textContent = 'Reconnecting…';
     if (s === 'connected' && C.startAt) tick();
     if (s === 'failed') startRelay()
@@ -908,7 +910,7 @@ async function relayLive(C) {
     C.relay.vid = setInterval(() => {
       const ws = C.relay.ws, t = C.local.getVideoTracks()[0];
       if (ws?.readyState !== 1 || !t?.enabled || ws.bufferedAmount > 150000 || !v.videoWidth) return;
-      const sc = 320 / Math.max(v.videoWidth, v.videoHeight); cv.width = Math.round(v.videoWidth * sc); cv.height = Math.round(v.videoHeight * sc);
+      const sc = Math.min(1, 480 / Math.max(v.videoWidth, v.videoHeight)); cv.width = Math.round(v.videoWidth * sc); cv.height = Math.round(v.videoHeight * sc);
       cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
       cv.toBlob(b => b && b.arrayBuffer().then(ab => { const o = new Uint8Array(1 + ab.byteLength); o[0] = 2; o.set(new Uint8Array(ab), 1); if (ws.readyState === 1) ws.send(o) }), 'image/jpeg', .55);
     }, 66);
@@ -920,12 +922,15 @@ function stopRelay(C) {
   try { R.ws?.close() } catch { } try { R.ctx?.close() } catch { }
 }
 // ask for smooth 60 fps, high quality video on direct calls
+const QUAL = { '4k': ['4K Ultra HD', 3840, 2160, 16000000], '1080': ['Full HD 1080p', 1920, 1080, 6000000], '720': ['HD 720p (saves data)', 1280, 720, 2500000] };
+const qual = () => QUAL[SET.qual] || QUAL['4k'];
+const camVideo = facing => { const q = qual(); return { facingMode: facing || 'user', width: { ideal: q[1] }, height: { ideal: q[2] }, frameRate: { ideal: 60, max: 60 } } };
 function boostVideo(pc) {
   for (const sn of pc.getSenders()) {
     if (sn.track?.kind !== 'video') continue;
     try { sn.track.contentHint = S.call?.sharing ? 'detail' : 'motion' } catch { }
     const p = sn.getParameters(); if (!p.encodings?.length) p.encodings = [{}];
-    p.encodings[0].maxFramerate = 60; p.encodings[0].maxBitrate = 2500000;
+    p.encodings[0].maxFramerate = 60; p.encodings[0].maxBitrate = qual()[3]; p.encodings[0].scaleResolutionDownBy = 1; p.degradationPreference = 'balanced';
     sn.setParameters(p).catch(() => { });
   }
 }
@@ -951,7 +956,7 @@ $('cFlip').addEventListener('click', async () => {
   const C = S.call; if (!C?.local || C.sharing) return;
   S.facing = S.facing === 'environment' ? 'user' : 'environment';
   try {
-    const ns = await navigator.mediaDevices.getUserMedia({ video: { facingMode: S.facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } } });
+    const ns = await navigator.mediaDevices.getUserMedia({ video: camVideo(S.facing) });
     const nt = ns.getVideoTracks()[0], old = C.local.getVideoTracks()[0];
     await swapVideo(C, nt); C.local.removeTrack(old); old.stop(); C.local.addTrack(nt);
     $('lVid').srcObject = C.local; $('lVid').style.transform = S.facing === 'user' ? 'scaleX(-1)' : 'none';
@@ -966,7 +971,7 @@ $('cShare').addEventListener('click', async () => {
   const C = S.call; if (!C?.local) return;
   if (C.sharing) return stopShare(C);
   try {
-    const ds = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 60, max: 60 } }, audio: false });
+    const ds = await navigator.mediaDevices.getDisplayMedia({ video: { width: { ideal: qual()[1] }, height: { ideal: qual()[2] }, frameRate: { ideal: 60, max: 60 } }, audio: false });
     const st = ds.getVideoTracks()[0]; C.sharing = st; await swapVideo(C, st);
     $('lVid').srcObject = ds; $('lVid').style.transform = 'none'; $('lVid').hidden = false;
     $('cShare').setAttribute('aria-pressed', 'true'); $('cShare').lastChild.textContent = 'Stop sharing';
@@ -991,6 +996,15 @@ function drawRecents() {
   $('recents').innerHTML = R.length ? '<b>Recent calls</b>' + R.map(r => `<button type="button" data-recent="${esc(r.who)}" data-v="${r.video ? 1 : 0}"><span class="av">${esc(face(r.who))}</span><span style="flex:1"><span class="${r.missed && !r.out ? 'miss' : ''}">${esc(name(r.who))}</span><small>${r.out ? '↗ Outgoing' : r.missed ? '↙ Missed' : '↙ Incoming'} ${r.video ? 'video' : 'voice'} · ${esc(shortT(r.t))}${r.dur ? ' · ' + dur(r.dur) : ''}</small></span>${r.video ? SVG_VID : SVG_PHONE}</button>`).join('') : '';
 }
 $('recents').addEventListener('click', e => { const b = e.target.closest('[data-recent]'); if (b) callPerson(b.dataset.recent, b.dataset.v === '1') });
+function showQuality(C) {
+  clearInterval(C.qT);
+  C.qT = setInterval(() => {
+    if (S.call !== C || !C.video) return clearInterval(C.qT);
+    const v = $('rVid'); if (!v.videoHeight) return;
+    const h = Math.min(v.videoWidth, v.videoHeight), tag = h >= 2000 ? '4K' : h >= 1000 ? '1080p' : h >= 700 ? '720p' : h + 'p';
+    $('cStat').textContent = dur((Date.now() - C.startAt) / 1000) + ' · ' + tag;
+  }, 1000);
+}
 function failCall() {
   if (!S.call) return;
   const P = S.call.paths || { mine: new Set(), theirs: new Set() };
@@ -1011,7 +1025,7 @@ function listenCands(callId) {
     });
   }, () => { });
 }
-function tick() { clearInterval(S.tickT); S.tickT = setInterval(() => { if (S.call?.startAt) $('cStat').textContent = dur((Date.now() - S.call.startAt) / 1000) }, 500) }
+function tick() { clearInterval(S.tickT); S.tickT = setInterval(() => { if (S.call?.startAt && !(S.call.qT && $('rVid').videoHeight)) $('cStat').textContent = dur((Date.now() - S.call.startAt) / 1000) }, 500) }
 
 async function startCall(video) {
   const c = chatOf(S.cur); if (!c?.dm) return;
@@ -1124,7 +1138,7 @@ function cleanupCall() {
   if (C.role === 'callee' && !C.recentDone) { C.recentDone = true; addRecent(C, !C.startAt) }
   if (C.sharing) { try { C.sharing.stop() } catch { } }
   $('fxPick').hidden = true;
-  stopRing(); clearInterval(S.tickT); clearTimeout(C.noAns); clearTimeout(C.giveUp); clearTimeout(C.connT);
+  stopRing(); clearInterval(S.tickT); clearInterval(C.qT); clearTimeout(C.noAns); clearTimeout(C.giveUp); clearTimeout(C.connT);
   try { C.unsubDoc?.() } catch { } try { C.unsubC?.() } catch { }
   try { C.pc?.close() } catch { }
   stopRelay(C);
