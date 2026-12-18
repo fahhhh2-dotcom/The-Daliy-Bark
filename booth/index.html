@@ -43,9 +43,9 @@ header h1{font-size:44px}
 </style>
 <section class="panel" id="setup">
   <div class="row">
-    <label class="pick">🎵 Pick song<input type="file" id="songFile" accept="audio/*"></label>
+    <label class="pick">🎵 Pick song<input type="file" id="songFile" accept=".mp3,.m4a,.wav,.aac,audio/*"></label>
     <label class="pick">📝 Pick lyrics (.txt)<input type="file" id="lyrFile" accept=".txt,text/plain"></label>
-    <label class="pick">🎤 Pick guide vocal<input type="file" id="guideFile" accept="audio/*"></label>
+    <label class="pick">🎤 Pick guide vocal<input type="file" id="guideFile" accept=".mp3,.m4a,.wav,.aac,audio/*"></label>
     <span class="small" id="songName">No song loaded</span>
     <span class="small" id="guideName"></span>
   </div>
@@ -288,7 +288,7 @@ function addTake(t){
   <button class="go">✨ Make it sound good</button>
   <div class="bar" hidden><i></i></div><div class="small st"></div>
   <div class="out" hidden><div class="small">Finished song</div><audio controls></audio>
-  <div class="row"><a class="dl"><button>⬇ Download song</button></a><a class="dlv"><button>⬇ Voice only</button></a><button class="del">Delete take</button></div></div>`;
+  <div class="row"><a class="dl"><button>⬇ Download MP3</button></a><a class="dlv"><button>⬇ Voice only MP3</button></a><a class="dlw"><button>⬇ Song WAV</button></a><a class="dlvw"><button>⬇ Voice only WAV</button></a><button class="del">Delete take</button></div></div>`;
   $('takes').prepend(el);
   const s={key:3,scale:'minor',beat:0.85,nudge:-80,...BASE,...PRESETS['Pop shine']};
   const sync=()=>{el.querySelectorAll('[data-k]').forEach(c=>c.value=s[c.dataset.k]);el.querySelectorAll('[data-p]').forEach(b=>b.classList.remove('sel'))};
@@ -303,8 +303,10 @@ function addTake(t){
       const out=el.querySelector('.out');out.hidden=false;
       const url=URL.createObjectURL(res.mix),vurl=URL.createObjectURL(res.voice);
       out.querySelector('audio').src=url;
-      Object.assign(el.querySelector('.dl'),{href:url,download:`take-${t.id}-mix.wav`});
-      Object.assign(el.querySelector('.dlv'),{href:vurl,download:`take-${t.id}-voice.wav`});
+      Object.assign(el.querySelector('.dl'),{href:url,download:`take-${t.id}-song.mp3`});
+      Object.assign(el.querySelector('.dlv'),{href:vurl,download:`take-${t.id}-voice.mp3`});
+      Object.assign(el.querySelector('.dlw'),{href:URL.createObjectURL(res.mixWav),download:`take-${t.id}-song.wav`});
+      Object.assign(el.querySelector('.dlvw'),{href:URL.createObjectURL(res.voiceWav),download:`take-${t.id}-voice.wav`});
       prog(1,'Done! Press play to hear it.');
     }catch(err){st.textContent='Something went wrong: '+err.message}
     btn.disabled=false;
@@ -399,9 +401,28 @@ async function polish(t,s,prog){
     if(withBeat){const bs=c.createBufferSource();bs.buffer=songBuf;bs.playbackRate.value=sp;const bg=c.createGain();bg.gain.value=s.beat;bs.connect(bg);bg.connect(master);bs.start(0)}
     return c.startRendering();
   };
-  const mix=await mk(true);prog(.93,'Almost there…');
+  const mix=await mk(true);prog(.86,'Almost there…');
   const voice=await mk(false);
-  return {mix:wav([mix.getChannelData(0),mix.getChannelData(1)],sr),voice:wav([voice.getChannelData(0),voice.getChannelData(1)],sr)};
+  const m=await mp3([mix.getChannelData(0),mix.getChannelData(1)],sr,f=>prog(.88+.09*f,'Making your MP3…'));
+  const v=await mp3([voice.getChannelData(0),voice.getChannelData(1)],sr,f=>prog(.97+.03*f,'Making your MP3…'));
+  return {mix:m,voice:v,mixWav:wav([mix.getChannelData(0),mix.getChannelData(1)],sr),voiceWav:wav([voice.getChannelData(0),voice.getChannelData(1)],sr)};
+}
+function loadLame(){
+  if(window.lamejs)return Promise.resolve();
+  return new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='lame.min.js';sc.onload=ok;sc.onerror=()=>{sc.remove();const s2=document.createElement('script');s2.src='https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.1/lame.min.js';s2.onload=ok;s2.onerror=()=>no(new Error('could not load the MP3 maker'));document.head.appendChild(s2)};document.head.appendChild(sc)});
+}
+async function mp3(chs,sr,prog){
+  await loadLame();
+  const enc=new lamejs.Mp3Encoder(2,sr,192),n=chs[0].length,B=1152,parts=[];
+  const L=new Int16Array(B),Rr=new Int16Array(B);
+  for(let i=0,k=0;i<n;i+=B,k++){
+    const len=Math.min(B,n-i);
+    for(let j=0;j<len;j++){L[j]=Math.max(-1,Math.min(1,chs[0][i+j]))*32767;Rr[j]=Math.max(-1,Math.min(1,chs[1][i+j]))*32767}
+    const d=enc.encodeBuffer(L.subarray(0,len),Rr.subarray(0,len));if(d.length)parts.push(new Uint8Array(d));
+    if(k%300===0){prog(i/n);await pause()}
+  }
+  const e=enc.flush();if(e.length)parts.push(new Uint8Array(e));
+  return new Blob(parts,{type:'audio/mpeg'});
 }
 function wav(chs,sr){
   const n=chs[0].length,c=chs.length,b=new DataView(new ArrayBuffer(44+n*c*2));
