@@ -3,7 +3,7 @@ import { firebaseConfig } from './firebase-config.js';
 const FB = 'https://www.gstatic.com/firebasejs/10.12.2/';
 const ICE = {
   iceServers: [
-    { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+    { urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
     // free public relay: used only when the two devices can't reach each other directly
     { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' }
   ]
