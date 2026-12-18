@@ -306,6 +306,22 @@ main[data-wall] .tail::before,main[data-wall] .tail::after{display:none}
 .toast:not([hidden]){animation:fadeUp .25s ease both}
 @media(max-width:760px){.app.chat main{animation:slideIn .28s cubic-bezier(.2,.8,.3,1) both}.app:not(.chat) aside.back-anim{animation:slideBack .28s cubic-bezier(.2,.8,.3,1) both}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.pnum{display:flex;align-items:center;justify-content:space-between;background:var(--fill);border-radius:10px;padding:6px 12px}
+.pnum b{font-size:26px;letter-spacing:.08em}
+.dialcard{width:min(340px,100%);text-align:center}
+.dshow{font-size:40px;font-weight:300;letter-spacing:.12em;min-height:52px;margin:6px 0 0;font-variant-numeric:tabular-nums}
+.dwho{min-height:22px;color:var(--soft);font-size:15px;margin-bottom:10px}
+.dwho b{color:var(--ink)}
+.keys{display:grid;grid-template-columns:repeat(3,76px);gap:14px 22px;justify-content:center;margin:8px 0 16px}
+.keys button{width:76px;height:76px;border-radius:50%;border:0;background:var(--fill);font-size:32px;font-weight:400;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.keys button small{font-size:10px;letter-spacing:.15em;color:var(--soft);margin-top:2px;font-weight:600}
+.keys button:active{background:var(--line)}
+.dacts{display:flex;justify-content:center;gap:18px;align-items:center}
+.dacts button{width:64px;height:64px;border-radius:50%;border:0;display:grid;place-items:center;color:#fff}
+.dacts svg{width:28px;height:28px}
+.dacts .dc{background:var(--green)}.dacts .dv{background:var(--blue)}.dacts .dm{background:var(--fill);color:var(--blue)}
+.dacts button:disabled{opacity:.35}
+.dacts .del{background:none;color:var(--soft);font-size:15px;width:auto}
 .toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));translate:-50% 0;background:#000d;color:#fff;padding:10px 16px;border-radius:12px;font-size:15px;z-index:30;max-width:90vw;text-align:center}
 
 /* calls */
@@ -347,14 +363,14 @@ main[data-wall] .tail::before,main[data-wall] .tail::after{display:none}
     <h1>Ping</h1>
     <p>Text and call your friends.</p>
     <button class="gbtn" id="gSign" type="button"><svg viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Sign in with Google</button>
-    <small>Your Google account keeps your chats safe. Friends find you by your email or phone number.</small>
+    <small>You get your own 6-digit Ping number. Friends use it to text and call you.</small>
     <div id="siErr" hidden></div>
   </div>
 </div>
 
 <div class="app" id="app" hidden>
 <aside id="side">
-  <div class="bar1"><button class="icon" id="newBtn" aria-label="New message" title="New message"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button></div>
+  <div class="bar1"><button class="icon" id="dialBtn" aria-label="Keypad — call a Ping number" title="Keypad"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="5" r="1.8"/><circle cx="12" cy="5" r="1.8"/><circle cx="18" cy="5" r="1.8"/><circle cx="6" cy="11" r="1.8"/><circle cx="12" cy="11" r="1.8"/><circle cx="18" cy="11" r="1.8"/><circle cx="6" cy="17" r="1.8"/><circle cx="12" cy="17" r="1.8"/><circle cx="18" cy="17" r="1.8"/><circle cx="12" cy="22" r="1.6"/></svg></button><button class="icon" id="newBtn" aria-label="New message" title="New message"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button></div>
   <h1>Messages</h1>
   <div class="findw"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input class="find" id="find" type="search" placeholder="Search" aria-label="Search chats"></div>
   <ul id="rooms"></ul>
@@ -403,8 +419,8 @@ main[data-wall] .tail::before,main[data-wall] .tail::after{display:none}
     <h3 id="mTitle">New Message</h3>
     <div class="seg"><button type="button" data-mode="person" aria-pressed="true">Person</button><button type="button" data-mode="group" aria-pressed="false">Group</button></div>
     <div id="pPane">
-      <label for="to">To: email or phone number</label>
-      <div class="tor"><input id="to" placeholder="friend@gmail.com or 555-123-4567" autocomplete="off"><button type="button" class="ghost" id="findBtn">Find</button></div>
+      <label for="to">To: Ping number</label>
+      <div class="tor"><input id="to" placeholder="6-digit Ping number" inputmode="numeric" maxlength="7" autocomplete="off"><button type="button" class="ghost" id="findBtn">Find</button></div>
       <div class="res" id="found"></div>
     </div>
     <div id="gPane" hidden>
@@ -412,8 +428,8 @@ main[data-wall] .tail::before,main[data-wall] .tail::after{display:none}
       <input id="roomName" maxlength="40" placeholder="Squad, Family, Homework help…">
       <label>Picture</label>
       <div class="emo" id="roomEmo"></div>
-      <label for="gTo">Add people by email or phone</label>
-      <div class="tor"><input id="gTo" placeholder="friend@gmail.com or 555-123-4567" autocomplete="off"><button type="button" class="ghost" id="gAdd">Add</button></div>
+      <label for="gTo">Add people by Ping number</label>
+      <div class="tor"><input id="gTo" placeholder="6-digit Ping number" inputmode="numeric" maxlength="7" autocomplete="off"><button type="button" class="ghost" id="gAdd">Add</button></div>
       <p class="miss" id="gMiss" hidden></p>
       <div class="chips" id="gList"></div>
     </div>
@@ -426,11 +442,8 @@ main[data-wall] .tail::before,main[data-wall] .tail::after{display:none}
     <h3 id="pTitle">Welcome to Ping</h3>
     <label for="pName">Your name</label>
     <input id="pName" maxlength="30" required>
-    <label>Email</label>
-    <div id="pEmail" class="note" style="margin:0;color:var(--ink)"></div>
-    <label class="chk"><input type="checkbox" id="pFindE" checked> Friends can find me by my email</label>
-    <label for="pPhone">Phone number (optional)</label>
-    <input id="pPhone" type="tel" placeholder="555-123-4567">
+    <label>Your Ping number</label>
+    <div class="pnum"><b id="pNum">Ready when you save</b><button type="button" class="ghost" id="pCopy" hidden>Copy</button></div>
     <label>Picture</label>
     <div class="emo" id="pEmo"></div>
     <label>Notifications</label>
@@ -474,6 +487,20 @@ main[data-wall] .tail::before,main[data-wall] .tail::after{display:none}
       <button type="button" class="ghost" id="dClear">Clear</button>
     </div>
     <div class="acts"><button type="button" class="ghost" id="dX">Cancel</button><button type="button" class="cta" id="dSend">Send</button></div>
+  </div>
+</div>
+
+<div class="modal" id="dialModal" role="dialog" aria-modal="true" aria-label="Keypad">
+  <div class="card dialcard">
+    <div class="dshow" id="dShow" aria-live="polite"></div>
+    <div class="dwho" id="dWho">Type a 6-digit Ping number</div>
+    <div class="keys" id="keys"></div>
+    <div class="dacts">
+      <button type="button" class="dm" id="dMsg" aria-label="Message" disabled><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3C6.5 3 2 6.6 2 11c0 2.6 1.6 4.9 4 6.4L5 21l4.2-2.2c.9.2 1.8.3 2.8.3 5.5 0 10-3.6 10-8S17.5 3 12 3z"/></svg></button>
+      <button type="button" class="dc" id="dCall" aria-label="Voice call" disabled><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 3h3.5l2 5-2.5 1.5a11 11 0 0 0 6.5 6.5L16 13.5l5 2V19a2 2 0 0 1-2 2A17 17 0 0 1 3 5a2 2 0 0 1 2-2z"/></svg></button>
+      <button type="button" class="dv" id="dVid" aria-label="Video call" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="2.5" y="6" width="13" height="12" rx="3"/><path d="m15.5 10.5 6-3.5v10l-6-3.5z"/></svg></button>
+    </div>
+    <div class="acts"><button type="button" class="ghost" id="dDel">Delete</button><button type="button" class="ghost" id="dClose">Close</button></div>
   </div>
 </div>
 
@@ -521,7 +548,7 @@ main[data-wall] .tail::before,main[data-wall] .tail::after{display:none}
     <div class="slbl">Privacy</div>
     <div class="sgrp">
       <div class="srow"><span>Send read receipts<small>Let people see "Read" when you've seen their message</small></span><input type="checkbox" class="sw" id="sReceipts" aria-label="Send read receipts"></div>
-      <div class="srow"><span>Friends can find me by email</span><input type="checkbox" class="sw" id="sFindE" aria-label="Friends can find me by email"></div>
+      
       <div class="srow"><span>Show when I'm active<small>Friends see "Active now" in your chat</small></span><input type="checkbox" class="sw" id="sSeen" aria-label="Show when I'm active"></div>
       <button class="srow" type="button" id="sBlockedBtn"><span>Blocked people</span><span class="chev" id="sBlockedN">0 ›</span></button>
       <div id="sBlocked" hidden></div>
@@ -529,6 +556,7 @@ main[data-wall] .tail::before,main[data-wall] .tail::after{display:none}
 
     <div class="slbl">Account</div>
     <div class="sgrp">
+      <div class="srow"><span>Your Ping number<small>Friends use it to text and call you</small></span><span style="display:flex;align-items:center;gap:6px"><b id="sNum" style="font-size:20px;letter-spacing:.06em">—</b><button type="button" class="ghost" id="sCopy">Copy</button></span></div>
       <div class="srow"><span>Signed in as<small id="sEmail"></small></span></div>
       <button class="srow red" type="button" id="sSignOut">Sign out</button>
     </div>

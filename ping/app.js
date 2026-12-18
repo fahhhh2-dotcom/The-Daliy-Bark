@@ -70,13 +70,32 @@ const isPhone = s => s.replace(/\D/g, '').length >= 7 && !/[a-z@]/i.test(s);
 async function sha(s) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('ping-v1:' + s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('') }
 const maskE = e => { const [u, d] = e.split('@'); return (u[0] || '') + '•••@' + d };
 const maskP = p => '•••-•••-' + p.slice(-4);
+// Ping numbers: everyone gets their own 6-digit number
+const fmtNum = n => n ? String(n).slice(0, 3) + ' ' + String(n).slice(3) : '';
+const numOf = id => S.users[id]?.num || '';
 async function lookup(q) {
-  q = q.trim(); if (!q) return { err: 'Type an email or phone number.' };
-  let field, h;
-  if (isEmail(q)) { field = 'eh'; h = await sha('e:' + normEmail(q)) }
-  else if (isPhone(q)) { field = 'ph'; h = await sha('p:' + normPhone(q)) }
-  else return { err: "That doesn't look like an email or phone number." };
-  return { ids: Object.keys(S.users).filter(id => id !== S.me && S.users[id][field] === h) };
+  const d = String(q).replace(/\D/g, '');
+  if (!d) return { err: 'Type a Ping number.' };
+  if (d.length !== 6) return { err: 'Ping numbers have 6 digits.' };
+  if (d === numOf(S.me)) return { err: "That's your own Ping number!" };
+  return { ids: Object.keys(S.users).filter(id => id !== S.me && S.users[id].num === d) };
+}
+const randNum = () => String(100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000);
+// claims a free number and saves the profile in one go (the database refuses numbers someone already has)
+async function saveWithNumber(p) {
+  if (p.num) return F.setDoc(F.doc(db, 'pingUsers', S.me), p);
+  const taken = new Set(Object.values(S.users).map(u => u.num));
+  let last;
+  for (let i = 0; i < 8; i++) {
+    let n; do n = randNum(); while (taken.has(n));
+    try {
+      const b = F.writeBatch(db);
+      b.set(F.doc(db, 'pingNumbers', n), { uid: S.me, t: Date.now() });
+      b.set(F.doc(db, 'pingUsers', S.me), { ...p, num: n });
+      await b.commit(); return;
+    } catch (e) { last = e; taken.add(n) }
+  }
+  throw last;
 }
 
 /* ---------- sounds ---------- */
@@ -161,6 +180,7 @@ async function start(u) {
   try {
     const mine = await getDoc(doc(db, 'pingUsers', S.me));
     if (!mine.exists()) openProfile(true);
+    else if (!mine.data().num) saveWithNumber({ ...mine.data(), eh: '', eMask: '', ph: '', pMask: '' }).then(() => toast('You now have a Ping number! See Settings', 4000)).catch(() => { });
   } catch (e) { if (e.code === 'permission-denied') banner('Ping needs its security rules turned on — see ping/SETUP.md.') }
 }
 function sortChats() {
@@ -524,7 +544,7 @@ $('recSend').addEventListener('click', () => stopRec(true));
 function setMode(m) { S.mode = m; document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === m)); $('pPane').hidden = m !== 'person'; $('gPane').hidden = m !== 'group'; $('createBtn').hidden = m !== 'group'; (m === 'person' ? $('to') : $('roomName')).focus() }
 document.querySelector('.seg').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b) setMode(b.dataset.mode) });
 function openNew() { $('modal').classList.add('on'); $('to').value = ''; $('found').innerHTML = recentPeople(); $('roomName').value = ''; $('gTo').value = ''; S.gPeople = []; drawChips(); $('gMiss').hidden = true; S.pickEmo = '💬'; drawEmo(); setMode('person') }
-function personBtn(id) { const p = S.users[id] || {}; return `<button type="button" data-dm="${esc(id)}"><span class="av">${esc(p.emoji || '🙂')}</span><span><b>${esc(p.name || 'Someone')}</b><small>${esc([p.eMask, p.pMask].filter(Boolean).join(' · '))}</small></span></button>` }
+function personBtn(id) { const p = S.users[id] || {}; return `<button type="button" data-dm="${esc(id)}"><span class="av">${esc(p.emoji || '🙂')}</span><span><b>${esc(p.name || 'Someone')}</b><small>${p.num ? 'Ping # ' + esc(fmtNum(p.num)) : ''}</small></span></button>` }
 function recentPeople() {
   const ids = [...new Set(S.chats.flatMap(c => c.members))].filter(id => id !== S.me && S.users[id]).slice(0, 6);
   return ids.length ? '<p class="miss" style="margin:4px 0 0">Recent</p>' + ids.map(personBtn).join('') : '';
@@ -534,7 +554,7 @@ $('roomEmo').addEventListener('click', e => { const b = e.target.closest('button
 $('newBtn').addEventListener('click', openNew);
 $('cancel').addEventListener('click', () => $('modal').classList.remove('on'));
 for (const id of ['modal', 'pModal', 'iModal']) $(id).addEventListener('click', e => { if (e.target.id === id && (id !== 'pModal' || S.users[S.me])) $(id).classList.remove('on') });
-addEventListener('keydown', e => { if (e.key === 'Escape') { closeMenu(); $('drawModal').classList.remove('on'); $('attach').hidden = true; $('pollModal').classList.remove('on'); closeSettings(); $('modal').classList.remove('on'); $('iModal').classList.remove('on'); if (S.users[S.me]) $('pModal').classList.remove('on') } });
+addEventListener('keydown', e => { if (e.key === 'Escape') { closeMenu(); $('dialModal').classList.remove('on'); $('drawModal').classList.remove('on'); $('attach').hidden = true; $('pollModal').classList.remove('on'); closeSettings(); $('modal').classList.remove('on'); $('iModal').classList.remove('on'); if (S.users[S.me]) $('pModal').classList.remove('on') } });
 async function doFind() {
   const r = await lookup($('to').value), f = $('found');
   if (r.err) { f.innerHTML = `<p class="miss">${esc(r.err)}</p>`; return }
@@ -584,12 +604,12 @@ function openInfo() {
   const c = chatOf(S.cur); if (!c) return;
   const pinned = S.pins.includes(c.id);
   let h = `<div class="ihead"><div class="av">${esc(pic(c))}</div><h4>${esc(title(c))}</h4>`;
-  if (c.dm) { const p = S.users[other(c)] || {}; h += `<small>${esc([p.eMask, p.pMask].filter(Boolean).join(' · '))}</small>` } else h += `<small>${c.members.length} people</small>`;
+  if (c.dm) { const p = S.users[other(c)] || {}; h += `<small>${p.num ? 'Ping # ' + esc(fmtNum(p.num)) : ''}</small>` } else h += `<small>${c.members.length} people</small>`;
   h += `</div><div class="qa">${c.dm ? `<button type="button" data-i="audio">${SVG_PHONE}Call</button><button type="button" data-i="video">${SVG_VID}Video</button>` : ''}<button type="button" data-i="pin">📌<span>${pinned ? 'Unpin' : 'Pin'}</span></button><button type="button" data-i="mute">${MUTED.includes(c.id) ? '🔔' : '🔕'}<span>${MUTED.includes(c.id) ? 'Unmute' : 'Mute'}</span></button></div><label>Chat color (everyone in the chat sees it)</label><span class="dotc" id="iColor">${ACCENTS.map(([x, nm]) => `<button type="button" data-ccol="${x}" style="background:${x}" aria-label="${nm}" aria-pressed="${(c.color || '') === x}"></button>`).join('')}</span><label for="iSearch">Search this chat</label><input id="iSearch" type="search" placeholder="Find a message"><div class="srch" id="iRes"></div>`;
   if (!c.dm) {
     h += `<label for="gRename">Group name</label><div class="tor"><input id="gRename" maxlength="40" value="${esc(c.name || '')}"><button type="button" class="ghost" data-i="rename">Save</button></div>`;
-    h += `<label>People</label><div class="list">${c.members.map(id => `<div class="mem"><span class="av">${esc(face(id))}</span><span><b>${esc(name(id))}</b><small>${esc(S.users[id]?.eMask || '')}</small></span></div>`).join('')}</div>`;
-    h += `<label for="gAdd2">Add someone (email or phone)</label><div class="tor"><input id="gAdd2" placeholder="friend@gmail.com or 555-123-4567"><button type="button" class="ghost" data-i="add">Add</button></div><p class="miss" id="gAddMiss" hidden></p>`;
+    h += `<label>People</label><div class="list">${c.members.map(id => `<div class="mem"><span class="av">${esc(face(id))}</span><span><b>${esc(name(id))}</b><small>${numOf(id) ? 'Ping # ' + esc(fmtNum(numOf(id))) : ''}</small></span></div>`).join('')}</div>`;
+    h += `<label for="gAdd2">Add someone by Ping number</label><div class="tor"><input id="gAdd2" placeholder="6-digit Ping number" inputmode="numeric" maxlength="7"><button type="button" class="ghost" data-i="add">Add</button></div><p class="miss" id="gAddMiss" hidden></p>`;
   }
   h += `<div class="acts">${c.dm ? `<button type="button" class="ghost red" data-i="block">${BLOCKED.includes(other(c)) ? 'Unblock' : 'Block'} ${esc(name(other(c)))}</button>` : '<button type="button" class="ghost red" data-i="leave">Leave group</button>'}<button type="button" class="cta" data-i="close">Done</button></div>`;
   $('info').innerHTML = h; $('iModal').classList.add('on');
@@ -634,12 +654,10 @@ function openProfile(first) {
   const p = S.users[S.me];
   $('pTitle').textContent = first ? 'Welcome to Ping' : 'Your profile';
   $('pName').value = p?.name || S.gName.split(' ')[0] || '';
-  $('pEmail').textContent = S.email || '(no email on this account)';
-  $('pFindE').checked = p ? !!p.eh : true;
-  $('pPhone').value = ''; $('pPhone').placeholder = p?.pMask ? 'Saved: ' + p.pMask + ' (type to change)' : '555-123-4567';
+  $('pNum').textContent = p?.num ? fmtNum(p.num) : 'You get one when you save'; $('pCopy').hidden = !p?.num;
   $('pCancel').hidden = !p; $('signOut').hidden = first;
   S.pickFace = p?.emoji || '😀'; drawFaces(); drawNotif();
-  $('pNote').textContent = 'Ping keeps only a scrambled code of your email and phone, never the real thing, and shows others a hidden version like m•••@gmail.com.';
+  $('pNote').textContent = 'Give your Ping number to friends so they can text and call you. Your email stays private.';
   $('pModal').classList.add('on'); $('pName').focus();
 }
 function drawNotif() {
@@ -662,7 +680,8 @@ function seg(el, v) { el.querySelectorAll('button').forEach(b => b.setAttribute(
 function drawSettings() {
   const p = S.users[S.me] || {};
   $('sAv').textContent = p.emoji || '🙂'; $('sName').textContent = p.name || S.gName || 'Set up your profile';
-  $('sSub').textContent = [p.eMask, p.pMask].filter(Boolean).join(' · ') || 'Name, picture and phone number';
+  $('sSub').textContent = p.num ? 'Ping # ' + fmtNum(p.num) : 'Name and picture';
+  $('sNum').textContent = p.num ? fmtNum(p.num) : '—'; $('sCopy').hidden = !p.num;
   seg($('sTheme'), SET.theme); seg($('sSize'), SET.size);
   $('sColor').innerHTML = ACCENTS.map(([c, n]) => `<button type="button" data-c="${c}" style="background:${c}" aria-label="${n}" aria-pressed="${SET.accent === c}"></button>`).join('');
   const perm = 'Notification' in window ? Notification.permission : 'none';
@@ -672,8 +691,7 @@ function drawSettings() {
   $('sWall').innerHTML = WALLS.map(([v, n, bg]) => `<button type="button" data-w="${v}" style="background:${bg};${v === 'none' ? 'box-shadow:inset 0 0 0 1px var(--line)' : ''}" aria-label="${n} wallpaper" aria-pressed="${SET.wall === v}"></button>`).join('');
   $('sSeen').checked = !p.hideSeen; $('sSeen').disabled = !S.users[S.me];
   $('sSounds').checked = SET.sounds; $('sRing').checked = SET.ring;
-  $('sReceipts').checked = !p.noRead; $('sFindE').checked = !!p.eh || !S.users[S.me];
-  $('sReceipts').disabled = $('sFindE').disabled = !S.users[S.me];
+  $('sReceipts').checked = !p.noRead; $('sReceipts').disabled = !S.users[S.me];
   $('sBlockedN').textContent = BLOCKED.length + ' ›';
   $('sBlocked').innerHTML = BLOCKED.length ? BLOCKED.map(id => `<div class="srow"><span style="display:flex;gap:10px;align-items:center"><span class="av" style="width:34px;height:34px;font-size:17px">${esc(face(id))}</span>${esc(S.users[id]?.name || 'Someone')}</span><button type="button" class="ghost" data-unblock="${esc(id)}">Unblock</button></div>`).join('') : '<div class="srow"><small>Nobody is blocked. Block someone from a chat\'s details.</small></div>';
   $('sEmail').textContent = S.email;
@@ -696,10 +714,9 @@ async function patchProfile(patch) {
   try { await F.setDoc(F.doc(db, 'pingUsers', S.me), { ...p, ...patch }) } catch (er) { toast(errMsg(er, 'save that')); drawSettings() }
 }
 $('sReceipts').addEventListener('change', e => patchProfile({ noRead: !e.target.checked }));
-$('sFindE').addEventListener('change', async e => {
-  if (e.target.checked && S.email) patchProfile({ eh: await sha('e:' + normEmail(S.email)), eMask: maskE(normEmail(S.email)) });
-  else patchProfile({ eh: '', eMask: '' });
-});
+const copyNum = () => { const n = numOf(S.me); if (n) navigator.clipboard?.writeText(n).then(() => toast('Copied your Ping number ' + fmtNum(n))).catch(() => toast('Your Ping number is ' + fmtNum(n))) };
+$('sCopy').addEventListener('click', copyNum);
+$('pCopy').addEventListener('click', copyNum);
 $('sBlockedBtn').addEventListener('click', () => { $('sBlocked').hidden = !$('sBlocked').hidden });
 $('sBlocked').addEventListener('click', e => { const b = e.target.closest('[data-unblock]'); if (b) toggleBlock(b.dataset.unblock) });
 $('sProfile').addEventListener('click', () => { closeSettings(); openProfile(false) });
@@ -714,21 +731,22 @@ $('pCancel').addEventListener('click', () => $('pModal').classList.remove('on'))
 $('signOut').addEventListener('click', () => { $('pModal').classList.remove('on'); A.signOut(auth) });
 $('pForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const n = $('pName').value.trim(), ph = $('pPhone').value.trim();
+  const n = $('pName').value.trim();
   if (!n) return $('pName').focus();
-  if (ph && !isPhone(ph)) { $('pNote').textContent = "That phone number doesn't look right."; return $('pPhone').focus() }
-  const old = S.users[S.me] || {};
-  const p = { name: n, emoji: S.pickFace, eh: '', eMask: '', ph: old.ph || '', pMask: old.pMask || '', t: Date.now(), ...(old.noRead ? { noRead: true } : {}), ...(old.hideSeen ? { hideSeen: true } : {}) };
-  if ($('pFindE').checked && S.email) { p.eh = await sha('e:' + normEmail(S.email)); p.eMask = maskE(normEmail(S.email)) }
-  if (ph) { const d = normPhone(ph); p.ph = await sha('p:' + d); p.pMask = maskP(d) }
-  try { await F.setDoc(F.doc(db, 'pingUsers', S.me), p); $('pModal').classList.remove('on'); toast('Profile saved') }
+  const old = S.users[S.me] || {}, first = !old.num;
+  const p = { name: n, emoji: S.pickFace, eh: '', eMask: '', ph: '', pMask: '', t: Date.now(), ...(old.num ? { num: old.num } : {}), ...(old.noRead ? { noRead: true } : {}), ...(old.hideSeen ? { hideSeen: true } : {}) };
+  try {
+    await saveWithNumber(p); $('pModal').classList.remove('on');
+    toast(first ? 'Welcome! Your Ping number is ready — see Settings' : 'Profile saved', 4000);
+    if (first) setTimeout(() => { if (numOf(S.me)) openSettings() }, 1200);
+  }
   catch (er) { $('pNote').textContent = errMsg(er, 'save your profile') + (er?.code === 'permission-denied' ? ' Try a different name.' : '') }
 });
 function drawMe() {
   const p = S.users[S.me];
   $('meAv').textContent = p?.emoji || '🙂';
   $('meName').textContent = p?.name || S.gName || 'Set up your profile';
-  $('meSub').textContent = p ? [p.eMask, p.pMask].filter(Boolean).join(' · ') || 'Profile & settings' : 'Tap to set up';
+  $('meSub').textContent = p ? (p.num ? 'Ping # ' + fmtNum(p.num) : 'Settings') : 'Tap to set up';
 }
 
 /* ============ CALLS (WebRTC, Firestore does the hand-shake) ============ */
@@ -989,5 +1007,42 @@ async function setupPush() {
   } catch { S.pushState = 'error' }
   if ($('sModal').classList.contains('on')) drawSettings();
 }
+
+/* ---------- keypad: dial a Ping number ---------- */
+const KEYS = [['1', ''], ['2', 'ABC'], ['3', 'DEF'], ['4', 'GHI'], ['5', 'JKL'], ['6', 'MNO'], ['7', 'PQRS'], ['8', 'TUV'], ['9', 'WXYZ'], ['', ''], ['0', '+'], ['⌫', '']];
+$('keys').innerHTML = KEYS.map(([k, l]) => k ? `<button type="button" data-k="${k}" aria-label="${k === '⌫' ? 'Delete' : k}">${k}${l ? `<small>${l}</small>` : ''}</button>` : '<span></span>').join('');
+let DIAL = '';
+function drawDial() {
+  $('dShow').textContent = DIAL.length > 3 ? DIAL.slice(0, 3) + ' ' + DIAL.slice(3) : DIAL;
+  let who = null;
+  if (DIAL.length === 6) who = Object.keys(S.users).find(id => id !== S.me && S.users[id].num === DIAL);
+  $('dWho').innerHTML = DIAL.length < 6 ? 'Type a 6-digit Ping number' : who ? `${esc(face(who))} <b>${esc(name(who))}</b>` : DIAL === numOf(S.me) ? "That's you!" : 'No one has this number yet';
+  for (const b of ['dMsg', 'dCall', 'dVid']) $(b).disabled = !who;
+  S.dialWho = who;
+  if (SET.sounds && DIAL) tone([500 + (+DIAL.slice(-1) || 0) * 40], .07, .03);
+}
+function key(k) { if (k === '⌫') DIAL = DIAL.slice(0, -1); else if (DIAL.length < 6) DIAL += k; drawDial() }
+$('keys').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) key(b.dataset.k) });
+$('dialBtn').addEventListener('click', () => { DIAL = ''; drawDial(); $('dialModal').classList.add('on') });
+$('dClose').addEventListener('click', () => $('dialModal').classList.remove('on'));
+$('dDel').addEventListener('click', () => key('⌫'));
+$('dialModal').addEventListener('click', e => { if (e.target.id === 'dialModal') $('dialModal').classList.remove('on') });
+addEventListener('keydown', e => { if (!$('dialModal').classList.contains('on')) return; if (/^[0-9]$/.test(e.key)) key(e.key); else if (e.key === 'Backspace') key('⌫'); else if (e.key === 'Enter' && S.dialWho) callPerson(S.dialWho, false) });
+async function ensureDM(o) {
+  const mem = [S.me, o].sort(), id = 'dm_' + mem.join('__');
+  if (chatOf(id)) return id;
+  const t = Date.now();
+  await F.setDoc(F.doc(db, 'pingChats', id), { dm: true, members: mem, name: '', emoji: '', by: S.me, t, lastT: t, last: '', read: {} });
+  for (let i = 0; i < 60 && !chatOf(id); i++) await new Promise(r => setTimeout(r, 100));
+  return chatOf(id) ? id : null;
+}
+async function callPerson(o, video) {
+  $('dialModal').classList.remove('on');
+  try { const id = await ensureDM(o); if (!id) return toast("Couldn't reach that number."); openRoom(id); if (video !== null) startCall(video) }
+  catch (e) { toast(errMsg(e, 'call that number')) }
+}
+$('dMsg').addEventListener('click', () => S.dialWho && callPerson(S.dialWho, null));
+$('dCall').addEventListener('click', () => S.dialWho && callPerson(S.dialWho, false));
+$('dVid').addEventListener('click', () => S.dialWho && callPerson(S.dialWho, true));
 
 boot();

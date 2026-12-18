@@ -186,7 +186,14 @@ service cloud.firestore {
       allow read: if signedIn();
       allow write: if signedIn() && uid == me()
         && str(data().name, 40) && clean(data().name) && str(data().emoji, 16)
-        && str(data().eh, 64) && str(data().ph, 64) && str(data().eMask, 80) && str(data().pMask, 20);
+        && str(data().eh, 64) && str(data().ph, 64) && str(data().eMask, 80) && str(data().pMask, 20)
+        && (!('num' in data()) || getAfter(/databases/$(database)/documents/pingNumbers/$(data().num)).data.uid == me());
+    }
+    // Ping numbers: each 6-digit number belongs to one person, first come first served
+    match /pingNumbers/{n} {
+      allow read: if signedIn();
+      allow create: if signedIn() && n.matches('^[1-9][0-9]{5}$') && data().uid == me();
+      allow delete: if signedIn() && resource.data.uid == me();
     }
     // Chats: only the people in a chat can see it or anything inside it
     match /pingChats/{cid} {
