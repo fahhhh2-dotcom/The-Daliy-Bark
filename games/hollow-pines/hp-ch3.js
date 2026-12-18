@@ -308,17 +308,22 @@ function startNight(restored) {
 function inHall() { return Math.abs(LZ()) < 1; }
 function updateNight(dt) {
   if (G.obj !== 48 || !P.inRoom) { clockEl.style.display = 'none'; return; }
-  if (!G.night) return; const ch = Math.min(G.chore, 9); clockEl.style.display = 'block'; clockEl.textContent = G.clockOv || (CHORES[ch] ? CHORES[ch].time : '3:33 AM');
+  if (!G.night) return; houseFx(dt);
+  if (G.mode === 'play' || G.mode === 'cut') for (let i = LATER.length - 1; i >= 0; i--) { if ((LATER[i].t -= dt) <= 0) { const f = LATER[i].fn; LATER.splice(i, 1); f(); } }
+  if (G.mode !== 'play') return; G.night.t += dt;
+  if (curIt && curIt.hold && useHeld()) { if (G.chore === 1) HOU.flick.kitchen = Math.max(HOU.flick.kitchen || 0, rand() < 0.02 ? 0.4 : 0); if (G.chore === 5 && rand() < 0.01) SND.knock(0.5); }
+  NIGHT_REST(dt);
+}
+function houseFx(dt) { const ch = Math.min(G.chore, 9); clockEl.style.display = 'block'; clockEl.textContent = G.clockOv || (CHORES[ch] ? CHORES[ch].time : '3:33 AM');
   const hr = clockEl.textContent; if (ROOM.clockTx._h !== hr) { const c = ROOM.clockTx.image.getContext('2d'); c.fillStyle = '#100'; c.fillRect(0, 0, 128, 64); c.fillStyle = '#ff3020'; c.font = 'bold 34px monospace'; c.textAlign = 'center'; c.fillText(hr.replace(/ [AP]M/, ''), 64, 44); ROOM.clockTx.needsUpdate = true; ROOM.clockTx._h = hr; }
   P.held = false;
   // lights (with flickers)
   for (const k in ROOM.lights) { const L = ROOM.lights[k]; let v = L.on * L.base; if (HOU.flick[k] > 0) { HOU.flick[k] -= dt; v *= rand() < 0.5 ? 0.05 : 1; } L.l.intensity += (v * (k === 'porch' ? 2 : 1) - L.l.intensity) * Math.min(1, dt * 18); L.b.visible = L.l.intensity > 0.15; }
   ROOM.cabs.forEach((c, i) => { c.rotation.y += (-HOU.cab * (1.2 + (i % 3) * 0.2) - c.rotation.y) * Math.min(1, dt * (HOU.cab ? 14 : 6)); });
-  if (HOU.tv) { HOU.tvT -= dt; if (HOU.tvT <= 0) { HOU.tvT = 0.07; drawTV(true); if (rand() < 0.08) SND.hiss(0.6); } }
-  if (HOU.dryer) { HOU.dT -= dt; ROOM.dryer.position.x = 5 + Math.sin(G.time * 40) * 0.01; if (HOU.dT <= 0) { HOU.dT = 0.5 + rand() * 0.5; SND.thud(); } }
-  if (G.mode === 'play' || G.mode === 'cut') for (let i = LATER.length - 1; i >= 0; i--) { if ((LATER[i].t -= dt) <= 0) { const f = LATER[i].fn; LATER.splice(i, 1); f(); } }
-  if (G.mode !== 'play') return; G.night.t += dt;
-  if (curIt && curIt.hold && useHeld()) { if (G.chore === 1) HOU.flick.kitchen = Math.max(HOU.flick.kitchen || 0, rand() < 0.02 ? 0.4 : 0); if (G.chore === 5 && rand() < 0.01) SND.knock(0.5); }
+  if (HOU.tv) { HOU.tvT -= dt; if (HOU.tvT <= 0) { HOU.tvT = 0.07; drawTV(true); if (rand() < 0.08 && !NETG()) SND.hiss(0.6); } }
+  if (HOU.dryer) { HOU.dT -= dt; ROOM.dryer.position.x = 5 + Math.sin(G.time * 40) * 0.01; if (HOU.dT <= 0) { HOU.dT = 0.5 + rand() * 0.5; if (!NETG()) SND.thud(); } }
+}
+function NIGHT_REST(dt) {
   // the hallway: after the cabinets it's on the ceiling at the end of the hall, then scurries off
   if (HOU.glimpse && inHall() && !HOU.peek) { HOU.glimpse = false; const s = FWD().x > 0 ? 1 : -1, x = clamp(LX() + s * 6, -7.3, 7.3); grinCeil(x, 0, s > 0 ? -Math.PI / 2 : Math.PI / 2); HOU.peek = { t: 0, s, kind: 'hall' }; SND.crawl(s * 0.6); }
   if (HOU.peek) { const pk = HOU.peek; pk.t += dt; GRIN.userData.update(dt, false);

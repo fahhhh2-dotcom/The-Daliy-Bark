@@ -32,7 +32,7 @@ const readCh2 = i => { try { const d = JSON.parse(localStorage.getItem('hollowPi
 const clearCh2 = i => { try { localStorage.removeItem('hollowPinesCh2_' + i); } catch (e) {} };
 const delSlot = i => { try { localStorage.removeItem(SK(i)); localStorage.removeItem('hollowPinesCh3_' + i); localStorage.removeItem('hollowPinesCh2_' + i); localStorage.removeItem('hollowPinesGear_' + i); } catch (e) {} };
 function snapshot() { const o = {}; PKEYS.forEach(k => { if (G[k] !== undefined) o[k] = JSON.parse(JSON.stringify(G[k])); }); o.x = P.x; o.z = P.z; o.yaw = P.yaw; o.tower = P.onTower; o.updated = Date.now(); return o; }
-function checkpoint() { CP = snapshot(); writeSlot(G.slot, CP); try { const st = JSON.parse(localStorage.getItem('hollowPinesStats') || '{}'); st.best = Math.max(st.best || 0, G.obj); if (G.done) st.escaped = (st.escaped || 0); localStorage.setItem('hollowPinesStats', JSON.stringify(st)); } catch (e) {} }
+function checkpoint() { if (NETG()) return; CP = snapshot(); writeSlot(G.slot, CP); try { const st = JSON.parse(localStorage.getItem('hollowPinesStats') || '{}'); st.best = Math.max(st.best || 0, G.obj); if (G.done) st.escaped = (st.escaped || 0); localStorage.setItem('hollowPinesStats', JSON.stringify(st)); } catch (e) {} }
 
 // ================= STORY =================
 const CHAP = ['Chapter 1 — The Caretaker', 'Chapter 2 — The Tower', 'Chapter 3 — The Tall Man', 'Chapter 4 — The Run', 'Chapter 5 — The Signal'];
@@ -324,7 +324,7 @@ function updateHUD(dt) {
   $('lightIc').textContent = !G.hasLight ? '' : P.overheat > 0 ? `LIGHT OVERHEATED ${Math.ceil(P.overheat)}s` : P.light ? 'LIGHT ON' : 'LIGHT OFF';
   if ((G.obj === 14 || G.obj === 26 || G.obj === 35 || G.obj === 42) && G.surviveT > 0) { $('timer').style.display = 'block'; $('timer').textContent = Math.ceil(G.surviveT); } else $('timer').style.display = 'none';
   if (subT > 0) { subT -= dt; if (subT <= 0) { const el = performance.now() - (VOICE.lineStart || 0); if (VOICE.lineOn && (VOICE.lineStarted ? el < 14000 : el < 2800)) subT = 0.05; else $('subs').innerHTML = ''; } }
-  if (subT <= 0 && subQ.length) { const s = subQ.shift(); $('subs').innerHTML = (s.who ? `<b>${s.who}:</b> ` : '') + s.text; subT = s.dur; speak(s.text, s.who); }
+  if (subT <= 0 && subQ.length) { const s = subQ.shift(); $('subs').innerHTML = (s.who ? `<b>${s.who === 'You' ? 'Walker' : s.who}:</b> ` : '') + s.text; subT = s.dur; speak(s.text, s.who); }
   if (hintT > 0) { hintT -= dt; if (hintT <= 0) $('hint').style.display = 'none'; }
 }
 
@@ -486,10 +486,12 @@ function updateWeapons(dt, canFire) {
 }
 function fire() {
   const w = WS.cur, st = WSTAT[w];
+  if (w === 'flare' && NETG()) { NET.toHost && NET.toHost({ t: 'flare' }); WS.fireT = 0.5; return; }
   if (w === 'flare' && G.obj === 44) { ch3FireFlare(); WS.fireT = 0.5; return; }
   if (w === 'flare') { if (G.obj === 13 && Math.hypot(P.x - Hp.x, P.z - Hp.z) < 9) fireFlare(); else hint('Save the flare for the helipad!'); WS.fireT = 0.5; return; }
   const k = w === 'pistol' ? 'p' : 's';
   if (G.am[k] <= 0) { SND.dry(); WS.fireT = 0.25; if (G.am[k + 'r'] > 0) reload(); else { hint('Out of ammo!'); remark('I’m out! I’m out of ammo!'); } return; }
+  if (typeof NET !== 'undefined') NET.fired++;
   G.am[k]--; if (G.am[k] + G.am[k + 'r'] === 3) remark('I’m almost out of ammo.'); WS.fireT = st.rate; WS.recoil = 1; P.pitch = Math.min(1.4, P.pitch + (w === 'shotgun' ? 0.05 : 0.022)); P.shake = Math.max(P.shake, w === 'shotgun' ? 0.25 : 0.1);
   W.muzzle.material.opacity = 1; W.muzzle.material.rotation = rand() * 6; W.muzzleL.intensity = w === 'shotgun' ? 4 : 2.6;
   w === 'pistol' ? (SND.pistol(), rumble(0.5, 0.8, 110)) : (SND.shotgun(), rumble(1, 0.9, 220));
@@ -498,6 +500,7 @@ function fire() {
   let hitAny = false;
   for (let i = 0; i < st.pel; i++) {
     const d = FW.clone().add(V3((rand() - 0.5) * st.spread * 2, (rand() - 0.5) * st.spread * 2, (rand() - 0.5) * st.spread * 2)).normalize();
+    if (NETG()) { NET.shots.push([[o.x, o.y, o.z].map(r3), [d.x, d.y, d.z].map(r3), st.dmg]); continue; }
     if (typeof mireShot === 'function' && (mireShot(o, d, st.dmg) || hollowShot(o, d, st.dmg))) { hitAny = true; continue; }
     if (shootRay(o, d, st.dmg)) hitAny = true;
   }
@@ -895,7 +898,7 @@ function updateCh2(dt) {
     const cb = W.cabin, t = G.time; let roll = Math.sin(t * 0.8) * 0.02, pitch = Math.sin(t * 0.6) * 0.012;
     if (CH2.crashT >= 0) { const k = 1 - CH2.crashT / 14; roll += Math.sin(t * 3.1) * (0.08 + k * 0.2); pitch += Math.sin(t * 2.3) * 0.06 * (1 + k); cb.rotation.y += dt * (0.4 + k * 1.4); P.shake = Math.max(P.shake, 0.25 + k * 0.4);
       CH2.beep -= dt; if (CH2.beep <= 0) { CH2.beep = 0.45; SND.alarm(); } const on = Math.sin(t * 12) > 0; W.alarmL.intensity = on ? 1.6 : 0.1; W.cabinScreens.forEach(m => m.emissive.setHex(on ? 0xff2010 : 0x200000));
-      if (G.mode === 'play') { CH2.crashT -= dt; if (CH2.crashT <= 0) { CH2.crashT = -1; SND.boom(); fade(1, true); setTimeout(() => { fade(0); G.deaths++; showDead('The helicopter went down with you inside. Jump out the open door!'); }, 900); G.mode = 'cut'; } } }
+      if (G.mode === 'play' && !NETG()) { CH2.crashT -= dt; if (CH2.crashT <= 0) { CH2.crashT = -1; SND.boom(); fade(1, true); setTimeout(() => { fade(0); G.deaths++; showDead('The helicopter went down with you inside. Jump out the open door!'); }, 900); G.mode = 'cut'; } } }
     cb.rotation.z = roll; cb.rotation.x = pitch;
   }
   if (W.swamp.visible) {
@@ -904,7 +907,7 @@ function updateCh2(dt) {
     W.flames.forEach((f, i) => { const u = f.userData; u.ph += dt * 6; const sc = 1.4 + Math.sin(u.ph + i) * 0.5 + rand() * 0.3; f.scale.set(sc, sc * 1.5, sc); f.position.y = u.by + Math.sin(u.ph * 0.7) * 0.15; });
     W.smoke.forEach(sp => { const u = sp.userData; u.t = (u.t + dt * 0.08) % 1; sp.position.set(W.crash.x + Math.sin(u.t * 9) * 1.5, H(W.crash.x, W.crash.z) + 1.5 + u.t * 14, W.crash.z + u.t * 3); const sc = 2 + u.t * 7; sp.scale.set(sc, sc, sc); sp.material.opacity = 0.45 * (1 - u.t); });
     W.crashFire.intensity = 2.2 + Math.sin(G.time * 11) * 0.3 + rand() * 0.3; W.shackWin.emissiveIntensity = 0.8 + Math.sin(G.time * 5) * 0.1;
-    if (G.mode === 'play') {
+    if (G.mode === 'play' && !NETG()) {
       if (G.obj === 19 && H(P.x, P.z) > 0.25) { if (typeof frogSquish === 'function') frogSquish(); else { say('Solid ground. Finally.', 2.6, 'You'); setObj(20); } }
       if (G.obj === 20 && Math.hypot(P.x - W.crash.x, P.z - W.crash.z) < 15) { say('The pilot… he’s gone.', 2.8, 'You'); say('Maybe there’s something useful in the wreck.', 3, 'You'); setObj(21); }
       if (G.obj === 24 && Math.hypot(P.x - W.pump.x, P.z - W.pump.z) < 14) { say('The pump station. Generator’s around the side.', 3, 'You'); setObj(25); }
@@ -912,7 +915,7 @@ function updateCh2(dt) {
       if (G.church && Math.hypot(P.x - W.church.x, P.z - W.church.z) < 40 && rand() < dt * 0.08) SND.bell(panOf(W.church.x, W.church.z));
     }
   }
-  if (typeof updateMonsters === 'function') updateMonsters(dt);
+  if (typeof updateMonsters === 'function') { if (NETG()) monstersEnv(dt); else updateMonsters(dt); }
 }
 // ================= NOTES / PAUSE / DEATH =================
 let noteCb = null;
@@ -1035,7 +1038,7 @@ function begin() {
 async function newGame(slot) {
   G.slot = slot; clearCh2(slot); try { localStorage.removeItem('hollowPinesGear_' + slot); } catch (e) {} Object.assign(G, fresh(), { tips: {} }); restore(null); checkpoint(); hideMenu();
   G.mode = 'intro'; lock(true);
-  const lines = ['Mr. Harlan owns every tree in Hollow Pines.', 'He’s gone away on vacation for a week.', 'He asked you to look after his forest while he’s gone.', 'It’s your first night alone out here.', 'Something in the trees already knows your name.'];
+  const lines = ['Mr. Harlan owns every tree in Hollow Pines.', 'He’s gone away on vacation for a week.', 'He asked you — Walker — to look after his forest while he’s gone.', 'It’s your first night alone out here.', 'Something in the trees already knows your name.'];
   const el = $('intro'); el.style.display = 'grid'; G.skipIntro = false;
   for (const l of lines) { if (G.skipIntro) break; el.innerHTML = `<p>${l}</p><small>${touch ? 'Tap' : padOn ? 'Press ✕' : 'Click'} to skip</small>`; for (let i = 0; i < 30 && !G.skipIntro; i++) await wait(100); }
   el.style.display = 'none';
@@ -1137,6 +1140,7 @@ function ambience(dt) {
 
 // ================= MAIN UPDATE =================
 let curIt = null, holdT = 0, chunkT = 0, heartT = 0, grainF = 0;
+function NETG() { return typeof NET !== 'undefined' && NET.guest; }
 function update(dt) {
   const playing = G.mode === 'play', climbing = G.mode === 'climb';
   if (playing || climbing) G.time += dt;
@@ -1182,19 +1186,20 @@ function update(dt) {
   if (best !== curIt) { curIt = best; holdT = 0; }
   const pe = $('prompt');
   if (best) { pe.style.display = 'block'; $('promptT').textContent = (best.hold ? `Hold ${KEYN} · ` : `${KEYN} · `) + (typeof best.label === 'function' ? best.label() : best.label);
-    if (best.hold) { if (useHeld()) { holdT += dt; if (holdT >= best.hold) { holdT = 0; const a = best; curIt = null; a.act(); } } else holdT = 0; $('promptP').style.width = (holdT / best.hold * 100) + '%'; }
-    else { $('promptP').style.width = '0'; if (usePress) { const a = best; curIt = null; a.act(); } } }
+    if (best.hold) { if (useHeld()) { holdT += dt; if (holdT >= best.hold) { holdT = 0; const a = best; curIt = null; typeof netAct === 'function' ? netAct(a) : a.act(); } } else holdT = 0; $('promptP').style.width = (holdT / best.hold * 100) + '%'; }
+    else { $('promptP').style.width = '0'; if (usePress) { const a = best; curIt = null; typeof netAct === 'function' ? netAct(a) : a.act(); } } }
   else pe.style.display = 'none';
   usePress = false;
   updateWeapons(dt, playing);
   // triggers
-  if (playing && G.glimpseAt && G.time > G.glimpseAt && C.state === 'off' && G.obj < 8 && !P.onTower) { G.glimpseAt = 0; glimpse(); }
-  if (playing && G.obj === 14) { G.surviveT -= dt; if (G.surviveT <= 0) heliArrive(); }
+  const guest = NETG();
+  if (playing && !guest && G.glimpseAt && G.time > G.glimpseAt && C.state === 'off' && G.obj < 8 && !P.onTower) { G.glimpseAt = 0; glimpse(); }
+  if (playing && !guest && G.obj === 14) { G.surviveT -= dt; if (G.surviveT <= 0) heliArrive(); }
   if (P.hp < 100 && playing) { P.hurtT += dt; if (P.hurtT > 5) P.hp = Math.min(100, P.hp + 5 * dt); $('hurt').style.opacity = clamp((100 - P.hp) / 140, 0, 0.6); }
   if (G.revealT > 0) { G.revealT -= dt; if (G.revealT <= 0 && C.state === 'hidden') showC(false); }
-  updateHint(dt); updateWatcher(dt); updateBats(dt); updateCh2(dt);
-  if (playing && !P.inTunnel && C.state !== 'chase' && subT <= 0 && !subQ.length) { G.chatT = (G.chatT == null ? 40 : G.chatT) - dt; if (G.chatT <= 0) { G.chatT = 50 + rand() * 50; const pool = CHATTER[OBJ[G.obj][0]]; say(pick(pool), 3.2, 'You'); } }
-  updateCreature(dt); updateAnimals(dt);
+  updateHint(dt); if (!guest) { updateWatcher(dt); updateBats(dt); } updateCh2(dt);
+  if (playing && !guest && !P.inTunnel && C.state !== 'chase' && subT <= 0 && !subQ.length) { G.chatT = (G.chatT == null ? 40 : G.chatT) - dt; if (G.chatT <= 0) { G.chatT = 50 + rand() * 50; const pool = CHATTER[OBJ[G.obj][0]]; say(pick(pool), 3.2, 'You'); } }
+  if (!guest) { updateCreature(dt); updateAnimals(dt); }
   stepParticles(BLOOD, dt); stepParticles(BLACKB, dt); stepPools(dt);
   // world fx
   chunkT -= dt; if (chunkT <= 0) { chunkT = 0.3; if (!P.inTunnel) updateChunks(P.inHeli || P.x < -1000 ? 9999 : P.x, P.z, 125); }
@@ -1203,8 +1208,8 @@ function update(dt) {
   if (W.beacon.visible) W.beacon.material.opacity = Math.sin(G.time * 3) > 0 ? 1 : 0.1;
   for (const m of GL) { if (!m.visible) continue; const d = Math.hypot(m.position.x - P.x, m.position.z - P.z), sc = d < 16 ? 1 : d < 22 ? 1 - (d - 16) / 6 : 0.001; m.scale.setScalar(sc); m.position.y = m.userData.by + Math.sin(G.time * 3 + m.position.x) * 0.06; m.rotation.y += dt * 1.6; }
   if (P.inTunnel) { const near = TBULBS.map(b => [b, Math.hypot(b.x - P.x, b.z - P.z)]).sort((a, b) => a[1] - b[1]); W.tunL.forEach((l, i) => { const b = near[i][0]; l.position.set(b.x, TB.y + 2.2, b.z); l.intensity = 1.3 + (rand() < 0.04 ? -1 : 0); }); W.gate.position.y += ((G.gateOpen ? TB.y + 2.45 : TB.y) - W.gate.position.y) * Math.min(1, dt * 3); }
-  if (G.flareT >= 0 && W.flare.visible) { G.flareT += dt; const gy = H(Hp.x, Hp.z), h = G.flareT < 3 ? smooth(0, 3, G.flareT) * 60 : 60 - (G.flareT - 3) * 0.4; W.flare.position.set(Hp.x + Math.sin(G.flareT * 0.3) * 4, gy + Math.max(25, h), Hp.z + 6); W.flareL.position.copy(W.flare.position); W.flareL.intensity = 2.2 + rand() * 0.4; scene.fog.color.lerp(FOG_FLARE, Math.min(1, dt)); }
-  if (heli.g.visible) { if (heli.t >= 0 && heli.t < 7.5) heli.t += dt; if (G.mode !== 'cut' || heli.t < 7.5) { const hp = heliPos(heli.t); if (G.obj !== 15 || !heli.ready || G.mode !== 'cut') heli.g.position.set(hp.x, hp.y, hp.z); } heli.rot.rotation.y += dt * 24; heli.trot.rotation.x += dt * 30; heli.g.rotation.z = Math.sin(G.time * 0.8) * 0.03; const hd = Math.hypot(heli.g.position.x - P.x, heli.g.position.z - P.z); SND.set('heli', clamp(1 - hd / 300, 0, 1) * 0.5, 0.3); }
+  if (!guest && G.flareT >= 0 && W.flare.visible) { G.flareT += dt; const gy = H(Hp.x, Hp.z), h = G.flareT < 3 ? smooth(0, 3, G.flareT) * 60 : 60 - (G.flareT - 3) * 0.4; W.flare.position.set(Hp.x + Math.sin(G.flareT * 0.3) * 4, gy + Math.max(25, h), Hp.z + 6); W.flareL.position.copy(W.flare.position); W.flareL.intensity = 2.2 + rand() * 0.4; scene.fog.color.lerp(FOG_FLARE, Math.min(1, dt)); }
+  if (heli.g.visible && !guest) { if (heli.t >= 0 && heli.t < 7.5) heli.t += dt; if (G.mode !== 'cut' || heli.t < 7.5) { const hp = heliPos(heli.t); if (G.obj !== 15 || !heli.ready || G.mode !== 'cut') heli.g.position.set(hp.x, hp.y, hp.z); } heli.rot.rotation.y += dt * 24; heli.trot.rotation.x += dt * 30; heli.g.rotation.z = Math.sin(G.time * 0.8) * 0.03; const hd = Math.hypot(heli.g.position.x - P.x, heli.g.position.z - P.z); SND.set('heli', clamp(1 - hd / 300, 0, 1) * 0.5, 0.3); }
   // fear + audio
   const cd = cr.g.visible ? Math.hypot(cr.g.position.x - P.x, cr.g.position.z - P.z) : 99, chasing = C.state === 'chase' || C.state === 'tunnel' || C.state === 'climb' || C.state === 'climbRun' || (typeof HS !== 'undefined' && (HS.state === 'chase' || MS.state === 'fight' || !!MS.tug));
   let fear = cr.g.visible ? clamp(1 - cd / 38, 0, 1) : 0; if (chasing) fear = Math.max(fear, 0.6);
@@ -1214,6 +1219,7 @@ function update(dt) {
   SND.set('hum', G.power && !P.inTunnel ? 0.22 * clamp(1 - Math.hypot(P.x - L.gen.x, P.z - L.gen.z) / 40, 0, 1) : 0, 0.3);
   ambience(dt);
   updateHUD(dt);
+  if (typeof netTick === 'function') netTick(dt);
 }
 
 // ================= LOOP =================
@@ -1227,6 +1233,7 @@ function loop(now) {
   if (menuOn) menuFrame(dt);
   else if (G.mode === 'play' || G.mode === 'cut' || G.mode === 'climb') update(dt);
   else if (G.mode === 'scare') updateScare(dt);
+  if ((menuOn || !(G.mode === 'play' || G.mode === 'cut' || G.mode === 'climb')) && typeof netTick === 'function') netTick(dt);
   if (!(G.mode === 'scare' && scareT >= 0.32)) {
     const ox = (menuOn || P.inHeli) ? camera.position.x : P.x, oz = (menuOn || P.inHeli) ? camera.position.z : P.z;
     FX.update(dt, { noCover: !menuOn && (P.inHeli || P.x < -1000), tunnel: !menuOn && (P.inTunnel || P.inCave), storm: menuOn ? 1 : G.obj >= 34 ? 0.15 : G.obj >= 8 ? 1 : G.obj >= 4 ? 0.6 : 0.35, rain: menuOn ? 0.55 : G.obj >= 34 ? 0.08 : G.obj < 4 ? 0.35 : G.obj < 8 ? 0.6 : 0.9, x: ox, z: oz, red: W.flare.visible ? 0.18 : 0, onStrike: lightningReveal });

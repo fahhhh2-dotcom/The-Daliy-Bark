@@ -504,6 +504,10 @@ function updateMonsters(dt) {
   if (G.mode === 'play' && G.obj === 24 && !G.h1 && P.x > 1000) { const dp = Math.hypot(P.x - W.pump.x, P.z - W.pump.z); if (dp < 75 && dp > 28) hollowDeer(); }
   updateMire(dt); updateHollow(dt); updateFrogs(dt); updateCarcasses(dt); if (typeof updateCave === 'function') updateCave(dt); if (typeof updateCh3 === 'function') updateCh3(dt); stepChunks(dt); stepParticles(ACIDP, dt); stepParticles(MUDP, dt);
   if (S_DEER && !SCN) { stepHalf(S_DEER.front, dt); stepHalf(S_DEER.back, dt); }
+  monstersEnv(dt);
+}
+function monstersEnv(dt) {
+  if (NETG()) { if (typeof stepChunks === 'function') stepChunks(dt); if (G.obj === 48 && P.inRoom && typeof houseFx === 'function') houseFx(dt); if (typeof updateFrogs === 'function') updateFrogs(dt); }
   if (W.swamp.visible) { const on = Math.sin(G.time * 2.2) > 0.6; W.wtLampM.color.setHex(on ? 0xff2010 : 0x300000); W.wtLampL.intensity = on ? 2.2 : 0; }
   if (!P.held && P.sinkY > 0) P.sinkY = Math.max(0, P.sinkY - dt * 1.5);
   // after the Hollow One shows up the swamp night turns pitch black (darkest during the deer scene itself)

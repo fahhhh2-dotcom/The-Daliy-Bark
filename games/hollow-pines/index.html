@@ -97,6 +97,12 @@ body.touch #bars{bottom:max(10px,env(safe-area-inset-bottom));left:38%}
 .btn:disabled::before{display:none}
 #tapSound{position:absolute;bottom:max(20px,env(safe-area-inset-bottom));font:13px Oswald,sans-serif;opacity:.5}
 #loading{position:absolute;bottom:50%;font:15px Oswald,sans-serif;opacity:.7}
+#coopP .card{max-width:520px}.coTx{opacity:.8;font-size:15px;line-height:1.4;margin:0 0 12px}.coRow{display:flex;gap:8px;justify-content:center;align-items:center;margin:8px 0;flex-wrap:wrap}
+#coName,#coCode{font:600 18px Oswald,sans-serif;padding:8px 10px;background:#111;color:#eee;border:1px solid #555;border-radius:6px;width:160px;text-transform:none}#coCode{text-transform:uppercase;letter-spacing:4px;width:150px;text-align:center}
+#coBig{font:700 46px Oswald,sans-serif;letter-spacing:10px;color:#e8d8b0;margin:4px 0}#coStat{min-height:20px;color:#e0c890}#coList{opacity:.85;font-size:15px}
+#netWait{position:fixed;inset:0;z-index:25;display:none;place-items:center;background:rgba(0,0,0,.55);pointer-events:none}#netWait p{font:600 24px Oswald,sans-serif;color:#eee;text-shadow:0 2px 8px #000;text-align:center;padding:0 20px}
+#netToast{position:fixed;left:50%;top:18%;transform:translateX(-50%);z-index:26;font:600 22px Oswald,sans-serif;color:#f0e0b8;text-shadow:0 2px 8px #000;opacity:0;transition:opacity .4s;pointer-events:none}
+#netTag{position:fixed;left:14px;bottom:12px;z-index:20;display:none;font:600 13px Oswald,sans-serif;letter-spacing:1px;color:#cbb;opacity:.75;pointer-events:none}
 .panel{position:fixed;inset:0;z-index:30;display:none;place-items:center;background:rgba(0,0,0,.8);padding:16px}
 .card{width:min(560px,94vw);max-height:88vh;overflow:auto;padding:26px;border:1px solid #3a0606;background:#0c0707;box-shadow:0 0 50px #300;text-align:center}
 .card h2{font:400 clamp(26px,5vw,38px)/1.1 Nosifer,serif;color:#b30c0c;margin-bottom:16px}
@@ -158,12 +164,22 @@ input[type=range]{width:100%;accent-color:#b30c0c;height:28px}
   <p class="tag">Mr. Harlan is on vacation. You're looking after his forest. Something else lives in it.</p>
   <p id="unlockTag">Chapter 2 unlocked — choose it from your save</p>
   <button id="playBtn">Press Play</button>
-  <div class="row"><button class="btn" id="mHow">How to Play</button><button class="btn" id="mSet">Settings</button><button class="btn" id="mCred">Credits</button></div>
+  <div class="row"><button class="btn" id="mCoop">Co-op</button><button class="btn" id="mHow">How to Play</button><button class="btn" id="mSet">Settings</button><button class="btn" id="mCred">Credits</button></div>
   <div id="loading">Loading the forest…</div>
   <div id="tapSound">Tap anywhere for sound · best with headphones</div>
 </div>
 <div id="slotP" class="panel"><div class="card"><h2>Choose a Save</h2><div id="slots"></div><button class="btn" data-back>Back</button></div></div>
+<div id="coopP" class="panel"><div class="card"><h2>Play with Friends</h2>
+  <p class="coTx">Up to 4 players. One person hosts and plays the story — friends join with the room code and play it with them. You'll see each other's flashlights, fight the same monsters and watch the cutscenes together.</p>
+  <div class="coRow"><label>Your name <input id="coName" maxlength="12" autocomplete="off"></label></div>
+  <div class="coRow"><button class="btn" id="coHost">Host a Game</button></div>
+  <div id="coBig"></div>
+  <div class="coRow"><input id="coCode" maxlength="5" placeholder="ROOM CODE" autocomplete="off" autocapitalize="characters"><button class="btn" id="coJoin">Join</button></div>
+  <p id="coStat"></p><p id="coList"></p>
+  <div class="coRow"><button class="btn" id="coVoice">🎤 Voice Chat: OFF</button></div>
+  <div class="row"><button class="btn" id="coLeave">Leave Co-op</button><button class="btn" data-back>Back</button></div></div></div>
 <div id="howP" class="panel"><div class="card"><h2>How to Play</h2><ul>
+  <li><b>Co-op</b> — press Co-op, one person hosts and shares the room code, friends type it in and press Join. Then the host presses Play. Turn on 🎤 Voice Chat to talk (M mutes) — you hear friends louder when they're close.</li>
   <li><b>Move</b> — WASD or arrow keys · left side of the screen on phones</li>
   <li><b>Look</b> — mouse (click the game first) · drag the right side on phones</li>
   <li><b>Run</b> — Shift · RUN button. Watch your stamina.</li>
@@ -198,6 +214,7 @@ The Tall Man — himself
 Thanks for playing. Don't look at him too long.</p><button class="btn" data-back>Back</button></div></div>
 <div id="pauseP" class="panel"><div class="card"><h2>Paused</h2><button class="btn" id="pResume">Resume</button><br><button class="btn" id="pSet">Settings</button><br><button class="btn" id="pMenu">Save &amp; Quit to Menu</button></div></div>
 <div id="dead" class="panel"><div><h2>You Died</h2><p id="deadTip"></p><div class="row"><button class="btn" id="dRetry">Back to Checkpoint</button><button class="btn" id="dMenu">Main Menu</button></div></div></div>
+<div id="netWait"><p></p></div><div id="netToast"></div><div id="netTag"></div>
 <div id="win" class="panel"><div><h2 id="winH">Chapter 1 Complete</h2><p id="winT"></p><div class="row"><button class="btn" id="wMenu">Home Screen</button><button class="btn" id="wCred">Credits</button></div></div></div>
 <script src="../royale/three.min.js"></script>
 <script src="hp-audio.js"></script>
@@ -208,5 +225,6 @@ Thanks for playing. Don't look at him too long.</p><button class="btn" data-back
 <script src="hp-ch2.js"></script>
 <script src="hp-cave.js"></script>
 <script src="hp-ch3.js"></script>
+<script src="hp-net.js"></script>
 </body>
 </html>

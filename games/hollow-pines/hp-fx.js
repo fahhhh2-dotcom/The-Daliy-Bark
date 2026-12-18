@@ -70,13 +70,14 @@ const FX = { t: 0, flash: 0, rainAmt: 0.4, hemiBase: hemi.intensity, moonBase: m
       c += (texture2D(tDiffuse, vUv + uDir * 1.3846).rgb + texture2D(tDiffuse, vUv - uDir * 1.3846).rgb) * 0.3162;
       c += (texture2D(tDiffuse, vUv + uDir * 3.2308).rgb + texture2D(tDiffuse, vUv - uDir * 3.2308).rgb) * 0.0703;
       gl_FragColor = vec4(c, 1.0); }`);
-  FX.final = SM({ tDiffuse: { value: null }, tBloom: { value: null }, uTime: { value: 0 }, uRes: { value: new THREE.Vector2() }, uExposure: { value: 1.35 }, uBloom: { value: 0.65 }, uGrain: { value: 0.0 }, uCA: { value: 0.007 }, uVig: { value: 0.62 }, uRed: { value: 0 }, uFlash: { value: 0 } },
-    `uniform sampler2D tDiffuse, tBloom; uniform float uTime, uExposure, uBloom, uGrain, uCA, uVig, uRed, uFlash; uniform vec2 uRes; varying vec2 vUv;
+  FX.final = SM({ tDrop: { value: null }, uDrop: { value: 1 }, tDiffuse: { value: null }, tBloom: { value: null }, uTime: { value: 0 }, uRes: { value: new THREE.Vector2() }, uExposure: { value: 1.35 }, uBloom: { value: 0.65 }, uGrain: { value: 0.0 }, uCA: { value: 0.007 }, uVig: { value: 0.62 }, uRed: { value: 0 }, uFlash: { value: 0 } },
+    `uniform sampler2D tDiffuse, tBloom, tDrop; uniform float uDrop; uniform float uTime, uExposure, uBloom, uGrain, uCA, uVig, uRed, uFlash; uniform vec2 uRes; varying vec2 vUv;
     vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
     vec3 srgb(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
     void main(){
       vec2 cc = vUv - 0.5; float r2 = dot(cc, cc); vec2 off = cc * r2 * uCA * 4.0;
-      vec3 col = texture2D(tDiffuse, vUv).rgb;
+      vec4 dr = texture2D(tDrop, vUv); vec2 duv = vUv + (dr.rg - 0.5) * 0.055 * dr.b * uDrop;
+      vec3 col = texture2D(tDiffuse, duv).rgb;
       if (!(col.r < 65000.0) || !(col.g < 65000.0) || !(col.b < 65000.0)) col = vec3(0.0);
       vec3 bl = texture2D(tBloom, vUv).rgb; if (!(bl.r < 65000.0)) bl = vec3(0.0); col += bl * uBloom;
       col *= uExposure * (1.0 + uFlash * 0.6);
@@ -86,6 +87,7 @@ const FX = { t: 0, flash: 0, rainAmt: 0.4, hemiBase: hemi.intensity, moonBase: m
       col = mix(col, col * vec3(1.35, 0.55, 0.5), uRed);
       col = aces(col);
       col *= 1.0 - uVig * smoothstep(0.12, 0.85, r2 * 2.3);
+      col *= 1.0 - dr.a * uDrop * 0.35; col += dr.b * uDrop * 0.012;
       col = srgb(col);
       float g = fract(sin(dot(floor(vUv * uRes) + fract(uTime * 7.13) * 91.7, vec2(12.9898, 78.233))) * 43758.5453);
       col += (g - 0.5) * uGrain * (1.0 - l * 0.5);
@@ -269,3 +271,29 @@ const _fxUpdate = FX.update;
 FX.update = (dt, o) => { _fxUpdate(dt, o); if (moon.castShadow) FX.followMoon(o.x, o.z); };
 const _fxQ = FX.setQuality;
 FX.setQuality = () => { _fxQ(); FX.applyShadows(); };
+
+// 6) rain on the camera lens: drops land when you're out in the storm (more when you look up), bend the image like real water,
+//    big ones slide down and leave little drops behind, and they dry up when you get inside
+{
+  const DW = 192, DH = 108, buf = new Uint8Array(DW * DH * 4), tex = new THREE.DataTexture(buf, DW, DH, THREE.RGBAFormat);
+  tex.magFilter = tex.minFilter = THREE.LinearFilter; for (let i = 0; i < buf.length; i += 4) { buf[i] = buf[i + 1] = 128; } tex.needsUpdate = true; FX.final.uniforms.tDrop.value = tex;
+  const drops = []; let acc = 0, T = 0, dirty = true;
+  const add = (x, y, r) => { if (drops.length < 80) drops.push({ x, y, r, life: 3 + Math.random() * 6, age: 0, vy: 0, tr: 0 }); };
+  const prev = FX.update;
+  FX.update = (dt, o) => { prev(dt, o);
+    const inside = o.tunnel || (typeof P !== 'undefined' && (P.inRoom || P.inHeli || P.inCave || (typeof CAR !== 'undefined' && CAR.on)));
+    const amt = inside ? 0 : (o.rain || 0) * (menuOn ? 0.6 : 1);
+    T += dt; if (T < 0.05) return; const st = T; T = 0;
+    acc += st * amt * 6 * (1 + Math.max(0, typeof P !== 'undefined' && !menuOn ? P.pitch : 0) * 3); while (acc > 1) { acc -= 1; const k = Math.random(); add(Math.random() * DW, Math.random() * DH, 1.4 + k * k * k * 6.5); }
+    if (!drops.length && !dirty) return;
+    for (let i = drops.length - 1; i >= 0; i--) { const d = drops[i]; d.age += st * (amt > 0 ? 1 : 3.5);
+      if (d.r > 4.3 && d.age > 1) { d.vy = Math.min(d.vy + st * (6 + Math.random() * 10), 26); d.y -= d.vy * st; d.x += (Math.random() - 0.5) * 0.6; d.tr += d.vy * st; if (d.tr > 3.5) { d.tr = 0; add(d.x + (Math.random() - 0.5), d.y + d.r * 0.9, 0.9 + Math.random() * 0.9); d.r *= 0.985; } }
+      if (d.age > d.life || d.y < -d.r * 2) drops.splice(i, 1); }
+    for (let i = 0; i < buf.length; i += 4) { buf[i] = 128; buf[i + 1] = 128; buf[i + 2] = 0; buf[i + 3] = 0; }
+    for (const d of drops) { const fade = Math.min(1, (d.life - d.age) / 1.5) * Math.min(1, d.age * 6), ry = d.r * (d.vy > 0 ? 1.35 : 1.1);
+      const x0 = Math.max(0, Math.floor(d.x - d.r)), x1 = Math.min(DW - 1, Math.ceil(d.x + d.r)), y0 = Math.max(0, Math.floor(d.y - ry)), y1 = Math.min(DH - 1, Math.ceil(d.y + ry));
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const dx = (x - d.x) / d.r, dy = (y - d.y) / ry, q = dx * dx + dy * dy; if (q >= 1) continue;
+        const j = (y * DW + x) * 4, a = fade * (1 - q * q * 0.3); buf[j] = Math.max(0, Math.min(255, 128 - dx * 127 * a)); buf[j + 1] = Math.max(0, Math.min(255, 128 - dy * 127 * a)); buf[j + 2] = Math.max(buf[j + 2], 255 * a); buf[j + 3] = Math.max(buf[j + 3], 255 * fade * Math.max(0, q - 0.7) * 2.5); } }
+    tex.needsUpdate = true; dirty = drops.length > 0;
+  };
+}
