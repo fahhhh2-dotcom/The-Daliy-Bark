@@ -87,6 +87,7 @@ header h1{font-size:44px}
     <button id="recBtn" disabled>● Record</button>
     <button id="syncBtn" disabled title="Tap Next line on each line while it plays to time the lyrics">⏱ Sync lyrics</button>
     <button id="nextBtn" hidden>Next line ⏎</button>
+    <button id="resetBtn" hidden>↺ Reset lyric timing</button>
   </div>
   <div class="row" style="margin-top:10px" id="hearRow" hidden>
     <span class="small">In your headphones:</span>
@@ -135,9 +136,11 @@ async function loadSong(blob,name){
   $('songName').textContent=name;
   ['playBtn','recBtn','syncBtn'].forEach(b=>$(b).disabled=false);
 }
-function loadLyrics(text,preset){
+let presetTimes=null;
+function loadLyrics(text,preset){presetTimes=preset||null;
   lines=text.split(/\r?\n/).map(s=>s.trim()).filter(Boolean).map(s=>({text:s,tag:/^\[.*\]$/.test(s)}));
-  try{times=JSON.parse(localStorage.getItem('mb-times-'+key()))}catch(e){times=null}
+  try{times=JSON.parse(localStorage.getItem('mb2-times-'+key()))}catch(e){times=null}
+  $('resetBtn').hidden=!times;
   if(!times&&preset&&preset.length===lines.length)times=preset;
   render();
 }
@@ -217,13 +220,15 @@ function nextLine(){
   times[syncIdx]=audio.currentTime;highlight(syncIdx);
 }
 function endSync(){
-  syncing=false;audio.pause();$('syncBtn').textContent='⏱ Sync lyrics';$('nextBtn').hidden=true;
+  syncing=false;
+  if(times.filter(x=>x!=null).length<5){times=presetTimes&&presetTimes.length===lines.length?presetTimes:null;audio.pause();$('syncBtn').textContent='⏱ Sync lyrics';$('nextBtn').hidden=true;$('hint').textContent='Sync cancelled, kept the old timing.';cur=-1;return}audio.pause();$('syncBtn').textContent='⏱ Sync lyrics';$('nextBtn').hidden=true;
   // fill any lines not tapped
   let last=0;for(let i=0;i<lines.length;i++){if(times[i]!=null)last=times[i];else if(!lines[i].tag)times[i]=last+.5}
-  try{localStorage.setItem('mb-times-'+key(),JSON.stringify(times))}catch(e){}
-  $('hint').textContent='Lyrics synced and saved on this device.';
+  try{localStorage.setItem('mb2-times-'+key(),JSON.stringify(times))}catch(e){}
+  $('hint').textContent='Lyrics synced and saved on this device.';$('resetBtn').hidden=false;
 }
 $('nextBtn').onclick=nextLine;
+$('resetBtn').onclick=()=>{try{localStorage.removeItem('mb2-times-'+key())}catch(e){}times=presetTimes&&presetTimes.length===lines.length?presetTimes:null;cur=-1;$('resetBtn').hidden=true;$('hint').textContent='Lyric timing reset.'};
 addEventListener('keydown',e=>{if(syncing&&(e.key==='Enter'||e.key===' ')){e.preventDefault();nextLine()}});
 
 /* ---------- recording (vocal captured raw, beat mixed later) ---------- */
