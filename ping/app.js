@@ -883,8 +883,8 @@ $('cAccept').addEventListener('click', async () => {
     C.connT = setTimeout(() => { if (S.call === C && !C.startAt) { failCall() } }, 25000);
     await F.updateDoc(F.doc(db, 'pingCalls', C.id), { answer: { type: ans.type, sdp: ans.sdp }, status: 'accepted', at: Date.now() });
     listenCands(C.id);
-    if (S.chats.some(c => c.id === C.chat)) openRoom(C.chat);
-  } catch (e) { toast(errMsg(e, 'answer')); hangUp('ended') }
+  } catch (e) { toast(errMsg(e, 'answer')); return hangUp('ended') }
+  try { if (S.chats.some(c => c.id === C.chat) && S.cur !== C.chat) openRoom(C.chat) } catch { }
 });
 $('cDecline').addEventListener('click', () => hangUp('declined'));
 $('cSound').addEventListener('click', () => { $('rAud').play().then(() => $('cSound').hidden = true).catch(() => { }) });
