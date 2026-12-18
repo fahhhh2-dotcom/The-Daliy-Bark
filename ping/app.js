@@ -716,7 +716,7 @@ function drawSettings() {
   $('sSounds').checked = SET.sounds; $('sRing').checked = SET.ring;
   $('sTone').innerHTML = Object.entries(TONES).filter(([k]) => k !== 'custom' || customTone()).map(([k, [n]]) => `<option value="${k}"${(SET.tone || 'classic') === k ? ' selected' : ''}>${esc(n)}</option>`).join('');
   $('sToneUp').textContent = customTone() ? 'Change' : 'Upload';
-  $('sQual').innerHTML = Object.entries(QUAL).map(([k, [n]]) => `<option value="${k}"${(SET.qual || '4k') === k ? ' selected' : ''}>${esc(n)}</option>`).join('');
+  $('sQual').innerHTML = Object.entries(QUAL).map(([k, [n]]) => `<option value="${k}"${(QUAL[SET.qual] ? SET.qual : 'smooth') === k ? ' selected' : ''}>${esc(n)}</option>`).join('');
   $('sReceipts').checked = !p.noRead; $('sReceipts').disabled = !S.users[S.me];
   $('sBlockedN').textContent = BLOCKED.length + ' ›';
   $('sBlocked').innerHTML = BLOCKED.length ? BLOCKED.map(id => `<div class="srow"><span style="display:flex;gap:10px;align-items:center"><span class="av" style="width:34px;height:34px;font-size:17px">${esc(face(id))}</span>${esc(S.users[id]?.name || 'Someone')}</span><button type="button" class="ghost" data-unblock="${esc(id)}">Unblock</button></div>`).join('') : '<div class="srow"><small>Nobody is blocked. Block someone from a chat\'s details.</small></div>';
@@ -848,7 +848,7 @@ class Cap extends AudioWorkletProcessor {
 class Play extends AudioWorkletProcessor {
   constructor() { super(); this.N = 48000; this.rb = new Float32Array(this.N); this.w = 0; this.r = 0; this.go = false; this.step = 16000 / sampleRate;
     this.port.onmessage = e => { const d = e.data; for (let i = 0; i < d.length; i++) this.rb[(this.w++) % this.N] = d[i] / 32768;
-      if (this.w - this.r > 9600) this.r = this.w - 2400; if (!this.go && this.w - this.r >= 1600) this.go = true } }
+      if (this.w - this.r > 12800) this.r = this.w - 4000; if (!this.go && this.w - this.r >= 3200) this.go = true } }
   process(_, outputs) {
     const out = outputs[0][0];
     for (let k = 0; k < out.length; k++) {
@@ -902,18 +902,19 @@ async function relayLive(C) {
     const mute = ctx.createGain(); mute.gain.value = 0;
     src.connect(cap).connect(mute).connect(ctx.destination);
     play.connect(ctx.destination); C.relay.play = play;
-    cap.port.onmessage = e => { const ws = C.relay.ws; if (ws?.readyState !== 1 || ws.bufferedAmount > 64000) return; const pcm = e.data, out = new Uint8Array(1 + pcm.byteLength); out[0] = 1; out.set(new Uint8Array(pcm.buffer), 1); ws.send(out) };
+    cap.port.onmessage = e => { const ws = C.relay.ws; if (ws?.readyState !== 1 || ws.bufferedAmount > 120000) return; const pcm = e.data, out = new Uint8Array(1 + pcm.byteLength); out[0] = 1; out.set(new Uint8Array(pcm.buffer), 1); ws.send(out) };
   } catch { toast("Your browser couldn't start the sound for this call.") }
   // video: small pictures a few times a second
   if (C.video && C.local.getVideoTracks().length) {
     const cv = document.createElement('canvas'), v = $('lVid');
     C.relay.vid = setInterval(() => {
       const ws = C.relay.ws, t = C.local.getVideoTracks()[0];
-      if (ws?.readyState !== 1 || !t?.enabled || ws.bufferedAmount > 150000 || !v.videoWidth) return;
-      const sc = Math.min(1, 480 / Math.max(v.videoWidth, v.videoHeight)); cv.width = Math.round(v.videoWidth * sc); cv.height = Math.round(v.videoHeight * sc);
+      if (ws?.readyState !== 1 || !t?.enabled || ws.bufferedAmount > 60000 || C.relay.busy || !v.videoWidth) return;
+      C.relay.busy = true; setTimeout(() => C.relay.busy = false, 90);
+      const sc = Math.min(1, 400 / Math.max(v.videoWidth, v.videoHeight)); cv.width = Math.round(v.videoWidth * sc); cv.height = Math.round(v.videoHeight * sc);
       cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
       cv.toBlob(b => b && b.arrayBuffer().then(ab => { const o = new Uint8Array(1 + ab.byteLength); o[0] = 2; o.set(new Uint8Array(ab), 1); if (ws.readyState === 1) ws.send(o) }), 'image/jpeg', .55);
-    }, 66);
+    }, 100);
   }
 }
 function stopRelay(C) {
@@ -922,15 +923,15 @@ function stopRelay(C) {
   try { R.ws?.close() } catch { } try { R.ctx?.close() } catch { }
 }
 // ask for smooth 60 fps, high quality video on direct calls
-const QUAL = { '4k': ['4K Ultra HD', 3840, 2160, 16000000], '1080': ['Full HD 1080p', 1920, 1080, 6000000], '720': ['HD 720p (saves data)', 1280, 720, 2500000] };
-const qual = () => QUAL[SET.qual] || QUAL['4k'];
-const camVideo = facing => { const q = qual(); return { facingMode: facing || 'user', width: { ideal: q[1] }, height: { ideal: q[2] }, frameRate: { ideal: 60, max: 60 } } };
+const QUAL = { smooth: ['Smooth (recommended)', 1280, 720, 2000000, 30], '1080': ['Full HD 1080p', 1920, 1080, 4500000, 30], '4k': ['4K (needs a 4K camera + very fast internet)', 3840, 2160, 14000000, 30] };
+const qual = () => QUAL[SET.qual] || QUAL.smooth;
+const camVideo = facing => { const q = qual(); return { facingMode: facing || 'user', width: { ideal: q[1] }, height: { ideal: q[2] }, frameRate: { ideal: q[4], max: 60 } } };
 function boostVideo(pc) {
   for (const sn of pc.getSenders()) {
     if (sn.track?.kind !== 'video') continue;
     try { sn.track.contentHint = S.call?.sharing ? 'detail' : 'motion' } catch { }
     const p = sn.getParameters(); if (!p.encodings?.length) p.encodings = [{}];
-    p.encodings[0].maxFramerate = 60; p.encodings[0].maxBitrate = qual()[3]; p.encodings[0].scaleResolutionDownBy = 1; p.degradationPreference = 'balanced';
+    p.encodings[0].maxFramerate = 30; p.encodings[0].maxBitrate = qual()[3]; p.encodings[0].scaleResolutionDownBy = 1; p.degradationPreference = 'balanced';
     sn.setParameters(p).catch(() => { });
   }
 }
@@ -971,7 +972,7 @@ $('cShare').addEventListener('click', async () => {
   const C = S.call; if (!C?.local) return;
   if (C.sharing) return stopShare(C);
   try {
-    const ds = await navigator.mediaDevices.getDisplayMedia({ video: { width: { ideal: qual()[1] }, height: { ideal: qual()[2] }, frameRate: { ideal: 60, max: 60 } }, audio: false });
+    const ds = await navigator.mediaDevices.getDisplayMedia({ video: { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 30 } }, audio: false });
     const st = ds.getVideoTracks()[0]; C.sharing = st; await swapVideo(C, st);
     $('lVid').srcObject = ds; $('lVid').style.transform = 'none'; $('lVid').hidden = false;
     $('cShare').setAttribute('aria-pressed', 'true'); $('cShare').lastChild.textContent = 'Stop sharing';
