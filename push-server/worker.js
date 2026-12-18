@@ -201,6 +201,16 @@ export class Hub extends DurableObject {
     // relay servers for calls (Cloudflare TURN), so calls connect even on phone data and strict Wi-Fi
     if (path === "/ping/turn") {
       const id = this.env.TURN_KEY_ID, tok = this.env.TURN_KEY_TOKEN;
+      // free Metered "Open Relay" (20 GB a month, no card): used when Cloudflare TURN isn't set up
+      const mApp = this.env.METERED_APP, mKey = this.env.METERED_KEY;
+      if ((!id || !tok) && mApp && mKey && /^[a-z0-9-]{1,60}$/i.test(mApp)) {
+        try {
+          const r = await fetch(`https://${mApp}.metered.live/api/v1/turn/credentials?apiKey=${encodeURIComponent(mKey)}`);
+          if (!r.ok) return json({ iceServers: [], relay: false, status: r.status });
+          const d = await r.json(), list = Array.isArray(d) ? d : Array.isArray(d.iceServers) ? d.iceServers : [];
+          return json({ iceServers: list.slice(0, 12), relay: list.length > 0 });
+        } catch (e) { return json({ iceServers: [], relay: false }); }
+      }
       if (!id || !tok) return json({ iceServers: [], relay: false });
       try {
         const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${id}/credentials/generate-ice-servers`, { method: "POST", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" }, body: JSON.stringify({ ttl: 86400 }) });

@@ -47,13 +47,16 @@ Your phone can only get a pop-up when Ping is closed if a small server sends it.
 
 ---
 
-## Step 5: Make calls connect on any network (Cloudflare relay)
+## Step 5: Make calls connect on any network (free relay)
 
-If a call rings but won't connect, the two devices can't reach each other directly. That's common on phone data and school or work Wi-Fi. A relay fixes it. Cloudflare's relay is free for normal use.
+If a call rings but won't connect, your networks block a direct connection and Ping needs a **relay**. Use Metered's free **Open Relay**: it includes 20 GB a month, which is plenty of calls.
 
-1. In the Cloudflare dashboard, open **Realtime** in the left menu (it might be called **Calls**). Then go to **TURN Server → Create**. Name it `ping` and click **Create**.
-2. Cloudflare shows a **Turn Token ID** and an **API Token**. Copy both now; the API token is only shown once.
-3. On GitHub, open this repo and go to **Settings → Secrets and variables → Actions → New repository secret**. Add:
-   - `CLOUDFLARE_TURN_KEY_ID`: the Turn Token ID
-   - `CLOUDFLARE_TURN_KEY_TOKEN`: the API Token
-4. Go to **Actions → Deploy SkyCast alert server → Run workflow**, or ask Claude to run it.
+1. Sign up at **https://dashboard.metered.ca/signup?tool=turnserver**. If it ever asks for a card or payment, stop.
+2. Create an app. Its name is the first part of your address, like `pingcalls` in `pingcalls.metered.live`.
+3. Open the **TURN Server** page in the dashboard and copy your **API key**.
+4. On GitHub, open this repo and go to **Settings → Secrets and variables → Actions → New repository secret**. Add:
+   - `METERED_APP_NAME`: your app name (only the `pingcalls` part)
+   - `METERED_API_KEY`: the API key
+5. Go to **Actions → Deploy SkyCast alert server → Run workflow**, or ask Claude to run it.
+
+(Cloudflare's relay works too, through the secrets `CLOUDFLARE_TURN_KEY_ID` and `CLOUDFLARE_TURN_KEY_TOKEN`, but Cloudflare asks for a payment method first.)
