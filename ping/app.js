@@ -107,13 +107,36 @@ function tone(freqs, len = .18, vol = .06) {
 }
 const blipSend = () => SET.sounds && tone([700, 1300], .12, .05);
 const blipGet = () => SET.sounds && tone([1200, 900], .14, .05);
+const TONES = {
+  classic: ['Classic', () => tone([880, 660, 880, 660], .22, .09), 2200],
+  marimba: ['Marimba', () => tone([523, 659, 784, 659, 784, 1047], .16, .1), 2000],
+  chime: ['Chime', () => tone([1319, 988, 784], .5, .07), 2400],
+  retro: ['Retro phone', () => { tone([440, 480, 440, 480, 440, 480, 440, 480], .06, .08); setTimeout(() => tone([440, 480, 440, 480, 440, 480, 440, 480], .06, .08), 450) }, 2600],
+  arcade: ['Arcade', () => tone([523, 784, 1047, 1568, 1047, 1568], .09, .07), 1600],
+  pulse: ['Pulse', () => tone([660, 660, 660], .14, .09), 1500],
+  lullaby: ['Lullaby', () => tone([392, 523, 659, 523], .35, .07), 2800],
+  custom: ['My own sound', null, 0]
+};
+function customTone() { try { return localStorage.getItem('ping-ringtone') || '' } catch { return '' } }
+function playTone(id, loop) {
+  if (id === 'custom' && customTone()) {
+    const a = S.toneEl || (S.toneEl = new Audio()); a.src = customTone(); a.loop = loop; a.currentTime = 0; a.play().catch(() => { }); return;
+  }
+  const t = TONES[id] || TONES.classic; if (!t[1]) return TONES.classic[1]();
+  t[1]();
+}
 function ring(kind) {
   stopRing();
   if (!SET.ring) { if (kind === 'in') navigator.vibrate?.([300, 200, 300]); return }
-  const once = () => kind === 'in' ? (tone([880, 660, 880, 660], .22, .09), navigator.vibrate?.([300, 200, 300])) : tone([440, 480], .9, .04);
-  once(); S.ringT = setInterval(once, kind === 'in' ? 2200 : 3000);
+  if (kind === 'in') {
+    const id = SET.tone || 'classic';
+    navigator.vibrate?.([300, 200, 300]);
+    if (id === 'custom' && customTone()) { playTone('custom', true); S.ringT = setInterval(() => navigator.vibrate?.([300, 200, 300]), 2500); return }
+    const t = TONES[id]?.[1] ? TONES[id] : TONES.classic;
+    t[1](); S.ringT = setInterval(() => { t[1](); navigator.vibrate?.([300, 200, 300]) }, t[2]);
+  } else { const once = () => tone([440, 480], .9, .04); once(); S.ringT = setInterval(once, 3000) }
 }
-function stopRing() { clearInterval(S.ringT); S.ringT = 0 }
+function stopRing() { clearInterval(S.ringT); S.ringT = 0; if (S.toneEl) { S.toneEl.pause(); S.toneEl.currentTime = 0 } }
 
 /* ---------- boot ---------- */
 async function boot() {
@@ -691,6 +714,8 @@ function drawSettings() {
   $('sWall').innerHTML = WALLS.map(([v, n, bg]) => `<button type="button" data-w="${v}" style="background:${bg};${v === 'none' ? 'box-shadow:inset 0 0 0 1px var(--line)' : ''}" aria-label="${n} wallpaper" aria-pressed="${SET.wall === v}"></button>`).join('');
   $('sSeen').checked = !p.hideSeen; $('sSeen').disabled = !S.users[S.me];
   $('sSounds').checked = SET.sounds; $('sRing').checked = SET.ring;
+  $('sTone').innerHTML = Object.entries(TONES).filter(([k]) => k !== 'custom' || customTone()).map(([k, [n]]) => `<option value="${k}"${(SET.tone || 'classic') === k ? ' selected' : ''}>${esc(n)}</option>`).join('');
+  $('sToneUp').textContent = customTone() ? 'Change' : 'Upload';
   $('sReceipts').checked = !p.noRead; $('sReceipts').disabled = !S.users[S.me];
   $('sBlockedN').textContent = BLOCKED.length + ' ›';
   $('sBlocked').innerHTML = BLOCKED.length ? BLOCKED.map(id => `<div class="srow"><span style="display:flex;gap:10px;align-items:center"><span class="av" style="width:34px;height:34px;font-size:17px">${esc(face(id))}</span>${esc(S.users[id]?.name || 'Someone')}</span><button type="button" class="ghost" data-unblock="${esc(id)}">Unblock</button></div>`).join('') : '<div class="srow"><small>Nobody is blocked. Block someone from a chat\'s details.</small></div>';
@@ -704,6 +729,16 @@ $('sSize').addEventListener('click', e => { const b = e.target.closest('[data-v]
 $('sColor').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) setSet('accent', b.dataset.c) });
 $('sSounds').addEventListener('change', e => { setSet('sounds', e.target.checked); if (e.target.checked) blipSend() });
 $('sRing').addEventListener('change', e => setSet('ring', e.target.checked));
+$('sTone').addEventListener('change', e => { setSet('tone', e.target.value); stopRing(); playTone(e.target.value, false) });
+$('sTonePlay').addEventListener('click', () => { stopRing(); playTone(SET.tone || 'classic', false) });
+$('sToneUp').addEventListener('click', () => $('sToneIn').click());
+$('sToneIn').addEventListener('change', e => {
+  const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+  if (f.size > 1.5e6) return toast('That sound is too big — pick one under 1.5 MB (a short clip works best).', 5000);
+  const fr = new FileReader();
+  fr.onload = () => { try { localStorage.setItem('ping-ringtone', fr.result); setSet('tone', 'custom'); stopRing(); playTone('custom', false); toast('Your ringtone is set! 🎵') } catch { toast("Couldn't save that sound — try a shorter one.") } };
+  fr.readAsDataURL(f);
+});
 $('sNotif').addEventListener('change', async e => {
   if (e.target.checked && Notification.permission === 'default') await Notification.requestPermission();
   setSet('notif', e.target.checked && Notification.permission === 'granted');
@@ -755,13 +790,13 @@ function showCallUI(who, video, status, incoming) {
   $('callUI').hidden = false; $('callUI').classList.remove('vidon'); $('callUI').classList.add('ringing');
   $('cAv').textContent = face(who); $('cName').textContent = name(who); $('cStat').textContent = status;
   $('cIn').hidden = !incoming; $('cOn').hidden = incoming;
-  $('cCam').hidden = !video; $('cMute').setAttribute('aria-pressed', 'false'); $('cCam').setAttribute('aria-pressed', 'false');
+  $('cCam').hidden = !video; $('cFlip').hidden = !video || !/android|iphone|ipad|mobile/i.test(navigator.userAgent); $('cShare').hidden = !video || !navigator.mediaDevices?.getDisplayMedia || /android|iphone|ipad|mobile/i.test(navigator.userAgent); $('cShare').setAttribute('aria-pressed', 'false'); $('cShare').lastChild.textContent = 'Share screen'; $('fxPick').hidden = true; $('cMute').setAttribute('aria-pressed', 'false'); $('cCam').setAttribute('aria-pressed', 'false');
   $('cMute').lastChild.textContent = 'Mute'; $('cCam').lastChild.textContent = 'Camera off';
 }
 function hideCallUI() { $('rImg').hidden = true; if ($('rImg').src.startsWith('blob:')) URL.revokeObjectURL($('rImg').src); $('rImg').removeAttribute('src'); $('cSound').hidden = true; $('callUI').hidden = true; $('rVid').srcObject = null; $('lVid').srcObject = null; $('rAud').srcObject = null; $('rVid').hidden = $('lVid').hidden = true }
 async function getMedia(video) {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error('nomedia');
-  return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: video ? { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } } : false });
+  return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: video ? { facingMode: S.facing || 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60, max: 60 } } : false });
 }
 async function iceConfig() {
   if (S.ice && Date.now() - S.ice.at < 3600e3) return S.ice.cfg;
@@ -785,6 +820,7 @@ function makePC(callId, video) {
   pc.onconnectionstatechange = () => {
     const s = pc.connectionState;
     if (s === 'connected' && !C.startAt) { C.startAt = Date.now(); stopRing(); tick(); $('callUI').classList.remove('ringing') }
+    if (s === 'connected') boostVideo(pc);
     if (s === 'disconnected' && C.startAt) $('cStat').textContent = 'Reconnecting…';
     if (s === 'connected' && C.startAt) tick();
     if (s === 'failed') startRelay()
@@ -843,6 +879,7 @@ async function startRelay() {
       if ((m.t === 'ok' && m.peers > 0) || m.t === 'peer') relayLive(C);
       if (m.t === 'bye' && C.relay.live) { toast(name(C.role === 'caller' ? C.to : C.from) + ' left the call'); hangUp('ended') }
       if (m.t === 'err') failCall();
+      if (m.t === 'fx') flyFx(m.e);
       return;
     }
     const b = new Uint8Array(e.data);
@@ -874,7 +911,7 @@ async function relayLive(C) {
       const sc = 320 / Math.max(v.videoWidth, v.videoHeight); cv.width = Math.round(v.videoWidth * sc); cv.height = Math.round(v.videoHeight * sc);
       cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
       cv.toBlob(b => b && b.arrayBuffer().then(ab => { const o = new Uint8Array(1 + ab.byteLength); o[0] = 2; o.set(new Uint8Array(ab), 1); if (ws.readyState === 1) ws.send(o) }), 'image/jpeg', .55);
-    }, 200);
+    }, 66);
   }
 }
 function stopRelay(C) {
@@ -882,6 +919,78 @@ function stopRelay(C) {
   clearTimeout(R.giveUp); clearInterval(R.vid);
   try { R.ws?.close() } catch { } try { R.ctx?.close() } catch { }
 }
+// ask for smooth 60 fps, high quality video on direct calls
+function boostVideo(pc) {
+  for (const sn of pc.getSenders()) {
+    if (sn.track?.kind !== 'video') continue;
+    try { sn.track.contentHint = S.call?.sharing ? 'detail' : 'motion' } catch { }
+    const p = sn.getParameters(); if (!p.encodings?.length) p.encodings = [{}];
+    p.encodings[0].maxFramerate = 60; p.encodings[0].maxBitrate = 2500000;
+    sn.setParameters(p).catch(() => { });
+  }
+}
+const FX = ['❤️', '😂', '👍', '🔥', '😮', '🎉', '👋', '💀'];
+function setupDC(C, dc) { C.dc = dc; dc.onmessage = e => { try { const m = JSON.parse(e.data); if (m.t === 'fx') flyFx(m.e) } catch { } } }
+function flyFx(e) {
+  if (!FX.includes(e) || $('callUI').hidden) return;
+  const el = document.createElement('div'); el.className = 'fxfly'; el.textContent = e;
+  el.style.left = (15 + Math.random() * 70) + 'vw'; el.style.top = '65vh';
+  document.body.append(el); setTimeout(() => el.remove(), 2500);
+}
+function sendFx(e) {
+  const C = S.call; if (!C) return; flyFx(e);
+  const msg = JSON.stringify({ t: 'fx', e });
+  if (C.relay?.ws?.readyState === 1) C.relay.ws.send(msg); else if (C.dc?.readyState === 'open') C.dc.send(msg);
+}
+$('fxPick').innerHTML = FX.map(e => `<button type="button" data-fx="${e}" aria-label="Send ${e}">${e}</button>`).join('');
+$('cFx').addEventListener('click', () => $('fxPick').hidden = !$('fxPick').hidden);
+$('fxPick').addEventListener('click', e => { const b = e.target.closest('[data-fx]'); if (b) sendFx(b.dataset.fx) });
+
+// flip between front and back camera
+$('cFlip').addEventListener('click', async () => {
+  const C = S.call; if (!C?.local || C.sharing) return;
+  S.facing = S.facing === 'environment' ? 'user' : 'environment';
+  try {
+    const ns = await navigator.mediaDevices.getUserMedia({ video: { facingMode: S.facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } } });
+    const nt = ns.getVideoTracks()[0], old = C.local.getVideoTracks()[0];
+    await swapVideo(C, nt); C.local.removeTrack(old); old.stop(); C.local.addTrack(nt);
+    $('lVid').srcObject = C.local; $('lVid').style.transform = S.facing === 'user' ? 'scaleX(-1)' : 'none';
+  } catch { toast("Couldn't switch camera."); S.facing = S.facing === 'environment' ? 'user' : 'environment' }
+});
+async function swapVideo(C, track) {
+  const sn = C.pc?.getSenders().find(x => x.track?.kind === 'video');
+  if (sn && !C.relay) { await sn.replaceTrack(track); boostVideo(C.pc) }
+}
+// share your screen (computers)
+$('cShare').addEventListener('click', async () => {
+  const C = S.call; if (!C?.local) return;
+  if (C.sharing) return stopShare(C);
+  try {
+    const ds = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 60, max: 60 } }, audio: false });
+    const st = ds.getVideoTracks()[0]; C.sharing = st; await swapVideo(C, st);
+    $('lVid').srcObject = ds; $('lVid').style.transform = 'none'; $('lVid').hidden = false;
+    $('cShare').setAttribute('aria-pressed', 'true'); $('cShare').lastChild.textContent = 'Stop sharing';
+    st.onended = () => stopShare(C);
+  } catch { }
+});
+async function stopShare(C) {
+  const st = C.sharing; if (!st) return; C.sharing = null; st.stop();
+  const cam = C.local.getVideoTracks()[0]; if (cam) await swapVideo(C, cam);
+  $('lVid').srcObject = C.local; $('lVid').style.transform = S.facing === 'environment' ? 'none' : 'scaleX(-1)';
+  $('cShare').setAttribute('aria-pressed', 'false'); $('cShare').lastChild.textContent = 'Share screen';
+}
+
+// recent calls (kept on this device)
+function addRecent(C, missed) {
+  const who = C.role === 'caller' ? C.to : C.from;
+  const R = load('ping-recents', []); R.unshift({ who, out: C.role === 'caller', video: !!C.video, missed: !!missed, t: Date.now(), dur: C.startAt ? Math.round((Date.now() - C.startAt) / 1000) : 0 });
+  save('ping-recents', R.slice(0, 30));
+}
+function drawRecents() {
+  const R = load('ping-recents', []).filter(r => S.users[r.who]).slice(0, 15);
+  $('recents').innerHTML = R.length ? '<b>Recent calls</b>' + R.map(r => `<button type="button" data-recent="${esc(r.who)}" data-v="${r.video ? 1 : 0}"><span class="av">${esc(face(r.who))}</span><span style="flex:1"><span class="${r.missed && !r.out ? 'miss' : ''}">${esc(name(r.who))}</span><small>${r.out ? '↗ Outgoing' : r.missed ? '↙ Missed' : '↙ Incoming'} ${r.video ? 'video' : 'voice'} · ${esc(shortT(r.t))}${r.dur ? ' · ' + dur(r.dur) : ''}</small></span>${r.video ? SVG_VID : SVG_PHONE}</button>`).join('') : '';
+}
+$('recents').addEventListener('click', e => { const b = e.target.closest('[data-recent]'); if (b) callPerson(b.dataset.recent, b.dataset.v === '1') });
 function failCall() {
   if (!S.call) return;
   const P = S.call.paths || { mine: new Set(), theirs: new Set() };
@@ -917,6 +1026,7 @@ async function startCall(video) {
   clearTimeout(permT); if (!S.call) return;
   const ref = F.doc(F.collection(db, 'pingCalls')); S.call.id = ref.id;
   const pc = S.call.pc = makePC(ref.id, video);
+  setupDC(S.call, pc.createDataChannel('fx'));
   try {
     const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
     await F.setDoc(ref, { from: S.me, to, video, chat: c.id, status: 'ringing', offer: { type: offer.type, sdp: offer.sdp }, t: Date.now() });
@@ -968,6 +1078,7 @@ $('cAccept').addEventListener('click', async () => {
   clearTimeout(permT); if (S.call !== C) return;
   $('cStat').textContent = 'Connecting…';
   const pc = C.pc = makePC(C.id, C.video);
+  pc.ondatachannel = e => setupDC(C, e.channel);
   try {
     await pc.setRemoteDescription(C.offer);
     const ans = await pc.createAnswer(); await pc.setLocalDescription(ans);
@@ -1001,6 +1112,7 @@ function hangUp(status) {
 // the caller writes the call into the chat when it's over
 function finish(missed) {
   const C = S.call; if (!C) return;
+  addRecent(C, !C.startAt); C.recentDone = true;
   if (C.role === 'caller' && C.chat) {
     const secs = C.startAt ? (Date.now() - C.startAt) / 1000 : 0;
     send({ call: { video: C.video, dur: Math.round(secs), missed: !C.startAt } }, C.chat);
@@ -1009,6 +1121,9 @@ function finish(missed) {
 }
 function cleanupCall() {
   const C = S.call; if (!C) return;
+  if (C.role === 'callee' && !C.recentDone) { C.recentDone = true; addRecent(C, !C.startAt) }
+  if (C.sharing) { try { C.sharing.stop() } catch { } }
+  $('fxPick').hidden = true;
   stopRing(); clearInterval(S.tickT); clearTimeout(C.noAns); clearTimeout(C.giveUp); clearTimeout(C.connT);
   try { C.unsubDoc?.() } catch { } try { C.unsubC?.() } catch { }
   try { C.pc?.close() } catch { }
@@ -1141,7 +1256,7 @@ function drawDial() {
 }
 function key(k) { if (k === '⌫') DIAL = DIAL.slice(0, -1); else if (DIAL.length < 6) DIAL += k; drawDial() }
 $('keys').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) key(b.dataset.k) });
-$('dialBtn').addEventListener('click', () => { DIAL = ''; drawDial(); $('dialModal').classList.add('on') });
+$('dialBtn').addEventListener('click', () => { DIAL = ''; drawDial(); drawRecents(); $('dialModal').classList.add('on') });
 $('dClose').addEventListener('click', () => $('dialModal').classList.remove('on'));
 $('dDel').addEventListener('click', () => key('⌫'));
 $('dialModal').addEventListener('click', e => { if (e.target.id === 'dialModal') $('dialModal').classList.remove('on') });
