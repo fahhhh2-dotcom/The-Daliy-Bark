@@ -190,7 +190,7 @@ function ensureCtx(){
 }
 $('playBtn').onclick=async()=>{ensureCtx();await ctx.resume();if(audio.paused){try{await audio.play()}catch(e){}}else audio.pause()};
 audio.onplay=()=>{$('playBtn').textContent='❚❚ Pause';if(hasGuide){guide.currentTime=audio.currentTime;guide.play().catch(()=>{})}};
-audio.onpause=()=>{$('playBtn').textContent='▶ Play';guide.pause()};
+audio.onpause=()=>{if(recording&&!audio.ended){setTimeout(()=>recording&&audio.paused&&audio.play().catch(()=>{}),300)}$('playBtn').textContent='▶ Play';guide.pause()};
 audio.onseeked=()=>{if(hasGuide)guide.currentTime=audio.currentTime};
 audio.onloadedmetadata=()=>{$('tEnd').textContent=fmt(audio.duration);$('seek').max=audio.duration};
 $('seek').oninput=e=>{audio.currentTime=+e.target.value};
@@ -231,8 +231,15 @@ $('recBtn').onclick=async()=>{
   if(recording)return stopRec();
   ensureCtx();await ctx.resume();
   let stream;
-  try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
-  catch(e){$('hint').textContent='Could not use the microphone. Allow mic access, and open this page from an https:// address (like your GitHub site).';return}
+  let err=null;
+  // headset and Bluetooth mics often refuse special settings, so fall back to plain mic
+  for(const c of[{audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}},{audio:true}]){
+    try{stream=await navigator.mediaDevices.getUserMedia(c);break}catch(e){err=e}
+  }
+  if(!stream){$('hint').textContent='Could not use the microphone ('+(err&&err.name||'error')+'). Allow mic access for this site in your browser settings, then reload.';return}
+  // switching to a headset mic can pause the sound engine, so wake it back up
+  try{await ctx.resume()}catch(e){}
+  ctx.onstatechange=()=>{if(recording&&ctx.state!=='running')ctx.resume().catch(()=>{})};
   const src=ctx.createMediaStreamSource(stream);
   const proc=ctx.createScriptProcessor(4096,1,1);
   const mute=ctx.createGain();mute.gain.value=0;
@@ -250,7 +257,8 @@ $('recBtn').onclick=async()=>{
   $('meterWrap').hidden=false;$('meter').style.width='0';
   $('recBtn').textContent='■ Stop';$('recBtn').classList.add('stop');$('onair').classList.add('live');
   $('playBtn').disabled=$('syncBtn').disabled=true;
-  await audio.play();
+  try{await audio.play()}catch(e){}
+  setTimeout(()=>{if(recording&&audio.paused)audio.play().catch(()=>{})},800);
 };
 async function stopRec(){
   const r=recording;recording=null;audio.pause();$('meterWrap').hidden=true;
