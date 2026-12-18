@@ -42,11 +42,12 @@ const dayKey = t => { const d = new Date(t); return d.getFullYear() + '-' + d.ge
 const fmtDay = t => { const k = dayKey(t), n = Date.now(); if (k === dayKey(n)) return 'Today'; if (k === dayKey(n - 864e5)) return 'Yesterday'; if (n - t < 6 * 864e5) return new Date(t).toLocaleDateString([], { weekday: 'long' }); return new Date(t).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) };
 const shortT = t => { if (!t) return ''; const k = dayKey(t); if (k === dayKey(Date.now())) return fmtT(t); if (k === dayKey(Date.now() - 864e5)) return 'Yesterday'; if (Date.now() - t < 6 * 864e5) return new Date(t).toLocaleDateString([], { weekday: 'long' }); return new Date(t).toLocaleDateString([], { month: 'numeric', day: 'numeric', year: '2-digit' }) };
 const dur = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+const linkify = t => esc(t).replace(/\bhttps?:\/\/[^\s<]+[^\s<.,!?)\]'"]/g, u => `<a href="${u}" target="_blank" rel="noopener nofollow">${u}</a>`);
 const onlyEmoji = s => !!s && /\p{Extended_Pictographic}/u.test(s) && /^(\p{Extended_Pictographic}|\p{Emoji_Component}|\u200d|\ufe0f|\s)+$/u.test(s) && [...s.replace(/\s/g, '')].length <= 6;
 const safeImg = s => typeof s === 'string' && /^data:image\/(jpeg|png|webp|gif);base64,/.test(s) ? s : '';
 const safeAud = s => typeof s === 'string' && /^data:audio\/[a-z0-9.+-]+(;[a-z0-9=.+-]+)*;base64,/i.test(s) ? s : '';
 const callText = c => c.missed ? `Missed ${c.video ? 'video' : 'voice'} call` : `${c.video ? 'Video' : 'Voice'} call · ${dur(c.dur || 0)}`;
-const preview = m => m.poll ? '📊 ' + (m.text || 'Poll') : m.loc ? '📍 Location' : m.call ? '📞 ' + callText(m.call) : m.audio ? '🎤 Voice message' : m.img ? '📷 Photo' + (m.text ? ': ' + m.text : '') : (m.text || '');
+const preview = m => m.mv ? '🎮 Made a move' : m.game ? '🎮 Tic-tac-toe' : m.poll ? '📊 ' + (m.text || 'Poll') : m.loc ? '📍 Location' : m.call ? '📞 ' + callText(m.call) : m.audio ? '🎤 Voice message' : m.img ? '📷 Photo' + (m.text ? ': ' + m.text : '') : (m.text || '');
 function toast(t, ms = 3000) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, ms) }
 function banner(t) { const b = $('banner'); b.textContent = t; b.hidden = !t }
 function errMsg(e, what) {
@@ -188,8 +189,22 @@ function activeText(id) {
   return '';
 }
 setInterval(() => { if (S.cur) drawHeader() }, 30000);
+function drawPin(c) {
+  const p = c?.pinned, el = $('pinbar');
+  if (!p?.id) { el.hidden = true; el.innerHTML = ''; return }
+  el.hidden = false;
+  el.innerHTML = `<div class="pinbar"><span role="button" tabindex="0" data-gopin="${esc(p.id)}">📌 <b>${esc(name(p.by))}:</b> ${esc(p.text)}</span><button type="button" class="xbtn" data-unpin aria-label="Unpin">✕</button></div>`;
+}
+$('pinbar').addEventListener('click', e => {
+  if (e.target.closest('[data-unpin]')) return F.updateDoc(F.doc(db, 'pingChats', S.cur), { pinned: null }).catch(er => toast(errMsg(er, 'unpin')));
+  const g = e.target.closest('[data-gopin]'); if (!g) return;
+  const el = document.querySelector(`[data-m="${CSS.escape(g.dataset.gopin)}"]`);
+  if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash') } else toast('That message is too old to show');
+});
 function drawHeader() {
   const c = chatOf(S.cur);
+  drawPin(c);
+  $('main').style.setProperty('--blue', c && ACCENTS.some(([x]) => x === c.color) ? c.color : SET.accent);
   if (!c) { $('tAv').textContent = '💬'; $('tName').textContent = 'Ping'; $('tSub').textContent = ''; $('callBtns').hidden = true; return }
   $('tAv').textContent = pic(c); $('tName').textContent = title(c);
   $('tSub').textContent = c.dm ? activeText(other(c)) : c.members.length + ' people';
@@ -236,7 +251,8 @@ function drawMsgs(stick = true) {
   if (!c) { box.innerHTML = `<div class="hello"><p class="big">💬</p><h3>Ping</h3><p>${S.chats.length ? 'Pick a conversation, or start a new one.' : 'Text a friend by their email or phone number, or start a group.'}</p><button class="cta" type="button" data-new>New Message</button></div>`; return }
   const near = box.scrollHeight - box.scrollTop - box.clientHeight < 160;
   if (!S.msgs.length) { box.innerHTML = `<div class="hello"><p class="big">${esc(pic(c))}</p><h3>${esc(title(c))}</h3><p>No messages yet. Say hi!</p></div><div id="typing"></div>`; drawTyping(); return }
-  const M = S.msgs; let out = '';
+  const M = S.msgs.filter(m => !m.mv); let out = '';
+  const G = gamesFrom(S.msgs);
   M.forEach((m, i) => {
     const p = M[i - 1], n = M[i + 1], mine = m.by === S.me;
     const newStamp = !p || dayKey(p.t) !== dayKey(m.t) || m.t - p.t > 15 * 60e3;
@@ -256,15 +272,22 @@ function drawMsgs(stick = true) {
     const fw = m.fwd ? '<span class="fwd">↪ Forwarded</span>' : '';
     const q = m.reply ? `<span class="q"><b>${esc(name(m.reply.by))}</b>${esc(m.reply.text)}</span>` : '';
     let body, cls = 'bub';
-    if (poll) {
+    if (m.game === 'ttt') {
+      const g = G[m.id] || tttState(m, []);
+      const st = g.win ? (g.win === S.me ? 'You win! 🎉' : name(g.win) + ' wins!') : g.draw ? "It's a draw 🤝" : g.turn === S.me ? 'Your turn' : g.turn ? 'Waiting for ' + name(g.turn) + '…' : 'Anyone can play O — tap a square!';
+      const canPlay = !g.win && !g.draw && (g.turn === S.me || (!g.turn && m.by !== S.me));
+      body = `<span class="ttt"><b>🎮 Tic-tac-toe</b><span class="grid">${g.b.map((v, k) => `<button type="button" data-cell="${k}" ${!canPlay || v ? 'disabled' : ''} class="${g.line?.includes(k) ? 'win' : ''}" aria-label="Square ${k + 1}${v ? ' ' + v : ''}">${v}</button>`).join('')}</span><span class="tstat">${esc(st)}</span></span>`;
+      if (last) cls += ' tail';
+    }
+    else if (poll) {
       const votes = Object.entries(m.re || {}).filter(([, v]) => /^p[0-3]$/.test(v)), tot = votes.length, myv = m.re?.[S.me];
       body = `<span class="poll"><b>📊 ${esc(m.text)}</b>${poll.o.slice(0, 4).map((o, k) => { const n = votes.filter(([, v]) => v === 'p' + k).length, pc = tot ? Math.round(n / tot * 100) : 0; return `<button type="button" class="popt" data-vote="${k}" aria-pressed="${myv === 'p' + k}"><i style="width:${pc}%"></i><span><span>${esc(o)}</span><span>${n}</span></span></button>` }).join('')}<span class="pmeta">${tot} vote${tot === 1 ? '' : 's'} · tap to vote</span></span>`;
       if (last) cls += ' tail';
     }
     else if (loc) { const u = `https://www.google.com/maps?q=${(+loc.lat).toFixed(5)},${(+loc.lng).toFixed(5)}`; body = `${fw}<a class="loc" href="${u}" target="_blank" rel="noopener"><span class="pinic">📍</span><span><b>${mine ? 'My' : esc(name(m.by)) + "'s"} location</b><small>Open in Maps ›</small></span></a>`; if (last) cls += ' tail' }
-    else if (img) { body = `${fw}<img src="${img}" alt="Photo from ${esc(name(m.by))}" loading="lazy">${m.text ? `<span class="cap">${esc(m.text)}</span>` : ''}`; cls += ' pic' }
+    else if (img) { body = `${fw}<img src="${img}" alt="Photo from ${esc(name(m.by))}" loading="lazy">${m.text ? `<span class="cap">${linkify(m.text)}</span>` : ''}`; cls += ' pic' }
     else if (aud) { body = `${q}<audio controls preload="metadata" src="${aud}"></audio>`; if (last) cls += ' tail' }
-    else { body = `${fw}${q}${esc(m.text)}${m.edited ? '<span class="ed">Edited</span>' : ''}`; if (big) cls += ' big'; else if (last) cls += ' tail' }
+    else { body = `${fw}${q}${linkify(m.text)}${m.edited ? '<span class="ed">Edited</span>' : ''}`; if (big) cls += ' big'; else if (last) cls += ' tail' }
     out += `<div class="row${mine ? ' mine' : ''}${first && !newStamp && mine ? ' gap' : ''}${re.length ? ' hasre' : ''}">${mine ? '' : `<span class="face${last ? '' : ' hide'}">${esc(face(m.by))}</span>`}<div class="${cls}" data-m="${esc(m.id)}" tabindex="0" role="button" title="${esc(fmtT(m.t))} · tap for reactions">${reH}${body}</div></div>`;
   });
   const lm = [...M].reverse().find(m => !m.call);
@@ -289,10 +312,24 @@ setInterval(drawTyping, 3000);
 $('msgs').addEventListener('click', e => {
   if (e.target.closest('[data-new]')) return openNew();
   const rc = e.target.closest('[data-recall]'); if (rc) return startCall(rc.dataset.recall === '1');
-  if (e.target.closest('audio') || e.target.closest('.loc')) return;
+  if (e.target.closest('audio') || e.target.closest('.loc') || e.target.closest('.bub a')) return;
+  const cell = e.target.closest('[data-cell]');
+  if (cell) { const g = cell.closest('[data-m]').dataset.m; send({ mv: { g, i: +cell.dataset.cell } }); return }
   const pv = e.target.closest('[data-vote]');
   if (pv) { const id = pv.closest('[data-m]').dataset.m, m = S.msgs.find(x => x.id === id); if (m) { const k = 'p' + pv.dataset.vote, re = { ...(m.re || {}) }; if (re[S.me] === k) delete re[S.me]; else re[S.me] = k; F.updateDoc(F.doc(db, 'pingChats', S.cur, 'messages', id), { re }).catch(er => toast(errMsg(er, 'vote'))) } return }
-  const b = e.target.closest('[data-m]'); if (b) { e.stopPropagation(); openMenu(b.dataset.m, b) }
+  const b = e.target.closest('[data-m]');
+  if (b) {
+    e.stopPropagation();
+    const id = b.dataset.m;
+    if (S.tapId === id && Date.now() - S.tapAt < 320) {
+      clearTimeout(S.tapT); S.tapId = null;
+      const m = S.msgs.find(x => x.id === id);
+      if (m && !m.poll && !m.game) { if (m.re?.[S.me] !== '❤️') react(m, '❤️'); heart(e.clientX, e.clientY) }
+      return;
+    }
+    S.tapId = id; S.tapAt = Date.now(); clearTimeout(S.tapT);
+    S.tapT = setTimeout(() => { S.tapId = null; openMenu(id, b) }, 300);
+  }
 });
 $('msgs').addEventListener('keydown', e => { const b = e.target.closest('[data-m]'); if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openMenu(b.dataset.m, b) } });
 
@@ -304,7 +341,8 @@ function openMenu(id, el) {
   $('tbs').hidden = !!m.poll;
   const mn = $('menu');
   mn.querySelector('[data-act=edit]').hidden = !mine || !!m.img || !!m.audio || !!m.poll || !!m.loc;
-  mn.querySelector('[data-act=fwd]').hidden = !!m.poll;
+  mn.querySelector('[data-act=fwd]').hidden = !!m.poll || !!m.game;
+  $('tbs').hidden = !!m.poll || !!m.game;
   mn.querySelector('[data-act=del]').hidden = !mine;
   mn.querySelector('[data-act=copy]').hidden = !m.text;
   mn.hidden = false;
@@ -324,6 +362,7 @@ $('menu').addEventListener('click', e => {
   if (a === 'reply') setCtx({ type: 'reply', id: m.id, by: m.by, text: preview(m).slice(0, 120) });
   if (a === 'edit') { setCtx({ type: 'edit', id: m.id }); $('msg').value = m.text; syncSend() }
   if (a === 'fwd') openForward(m);
+  if (a === 'pinmsg') F.updateDoc(F.doc(db, 'pingChats', S.cur), { pinned: { id: m.id, by: m.by, text: preview(m).slice(0, 120) } }).then(() => toast('Pinned for everyone in this chat')).catch(er => toast(errMsg(er, 'pin that')));
   if (a === 'copy') navigator.clipboard?.writeText(m.text).then(() => toast('Copied')).catch(() => { });
   if (a === 'del') F.deleteDoc(F.doc(db, 'pingChats', S.cur, 'messages', m.id)).catch(e => toast(errMsg(e, 'delete that')));
 });
@@ -389,6 +428,8 @@ $('attach').addEventListener('click', e => {
   if (a === 'photo') $('picIn').click();
   if (a === 'loc') shareLoc();
   if (a === 'poll') { ['pollQ', 'po0', 'po1', 'po2', 'po3'].forEach(i => $(i).value = ''); $('pollModal').classList.add('on'); $('pollQ').focus() }
+  if (a === 'draw') openDraw();
+  if (a === 'ttt') send({ game: 'ttt', text: 'Tic-tac-toe' });
   if (a === 'fx') { const v = $('msg').value.trim(); if (!v) { toast('Type a message first, then send it with confetti 🎉'); return $('msg').focus() } $('msg').value = ''; syncSend(); stopTyping(); send({ text: v, fx: 'confetti' }) }
 });
 function shareLoc() {
@@ -478,7 +519,7 @@ $('roomEmo').addEventListener('click', e => { const b = e.target.closest('button
 $('newBtn').addEventListener('click', openNew);
 $('cancel').addEventListener('click', () => $('modal').classList.remove('on'));
 for (const id of ['modal', 'pModal', 'iModal']) $(id).addEventListener('click', e => { if (e.target.id === id && (id !== 'pModal' || S.users[S.me])) $(id).classList.remove('on') });
-addEventListener('keydown', e => { if (e.key === 'Escape') { closeMenu(); $('attach').hidden = true; $('pollModal').classList.remove('on'); closeSettings(); $('modal').classList.remove('on'); $('iModal').classList.remove('on'); if (S.users[S.me]) $('pModal').classList.remove('on') } });
+addEventListener('keydown', e => { if (e.key === 'Escape') { closeMenu(); $('drawModal').classList.remove('on'); $('attach').hidden = true; $('pollModal').classList.remove('on'); closeSettings(); $('modal').classList.remove('on'); $('iModal').classList.remove('on'); if (S.users[S.me]) $('pModal').classList.remove('on') } });
 async function doFind() {
   const r = await lookup($('to').value), f = $('found');
   if (r.err) { f.innerHTML = `<p class="miss">${esc(r.err)}</p>`; return }
@@ -529,7 +570,7 @@ function openInfo() {
   const pinned = S.pins.includes(c.id);
   let h = `<div class="ihead"><div class="av">${esc(pic(c))}</div><h4>${esc(title(c))}</h4>`;
   if (c.dm) { const p = S.users[other(c)] || {}; h += `<small>${esc([p.eMask, p.pMask].filter(Boolean).join(' · '))}</small>` } else h += `<small>${c.members.length} people</small>`;
-  h += `</div><div class="qa">${c.dm ? `<button type="button" data-i="audio">${SVG_PHONE}Call</button><button type="button" data-i="video">${SVG_VID}Video</button>` : ''}<button type="button" data-i="pin">📌<span>${pinned ? 'Unpin' : 'Pin'}</span></button><button type="button" data-i="mute">${MUTED.includes(c.id) ? '🔔' : '🔕'}<span>${MUTED.includes(c.id) ? 'Unmute' : 'Mute'}</span></button></div><label for="iSearch">Search this chat</label><input id="iSearch" type="search" placeholder="Find a message"><div class="srch" id="iRes"></div>`;
+  h += `</div><div class="qa">${c.dm ? `<button type="button" data-i="audio">${SVG_PHONE}Call</button><button type="button" data-i="video">${SVG_VID}Video</button>` : ''}<button type="button" data-i="pin">📌<span>${pinned ? 'Unpin' : 'Pin'}</span></button><button type="button" data-i="mute">${MUTED.includes(c.id) ? '🔔' : '🔕'}<span>${MUTED.includes(c.id) ? 'Unmute' : 'Mute'}</span></button></div><label>Chat color (everyone in the chat sees it)</label><span class="dotc" id="iColor">${ACCENTS.map(([x, nm]) => `<button type="button" data-ccol="${x}" style="background:${x}" aria-label="${nm}" aria-pressed="${(c.color || '') === x}"></button>`).join('')}</span><label for="iSearch">Search this chat</label><input id="iSearch" type="search" placeholder="Find a message"><div class="srch" id="iRes"></div>`;
   if (!c.dm) {
     h += `<label for="gRename">Group name</label><div class="tor"><input id="gRename" maxlength="40" value="${esc(c.name || '')}"><button type="button" class="ghost" data-i="rename">Save</button></div>`;
     h += `<label>People</label><div class="list">${c.members.map(id => `<div class="mem"><span class="av">${esc(face(id))}</span><span><b>${esc(name(id))}</b><small>${esc(S.users[id]?.eMask || '')}</small></span></div>`).join('')}</div>`;
@@ -539,6 +580,8 @@ function openInfo() {
   $('info').innerHTML = h; $('iModal').classList.add('on');
 }
 $('info').addEventListener('click', async e => {
+  const cc = e.target.closest('[data-ccol]');
+  if (cc) { F.updateDoc(F.doc(db, 'pingChats', S.cur), { color: cc.dataset.ccol }).then(() => setTimeout(openInfo, 300)).catch(er => toast(errMsg(er, 'change the color'))); return }
   const ft = e.target.closest('[data-fto]');
   if (ft && S.fwdMsg) {
     const m = S.fwdMsg, x = { fwd: true, text: m.text || '' }; if (m.img) x.img = m.img; if (m.audio) x.audio = m.audio; if (m.loc) x.loc = m.loc;
@@ -815,5 +858,85 @@ function cleanupCall() {
 $('aCall').addEventListener('click', () => startCall(false));
 $('vCall').addEventListener('click', () => startCall(true));
 addEventListener('pagehide', () => { if (S.call?.id) F.updateDoc(F.doc(db, 'pingCalls', S.call.id), { status: 'ended' }).catch(() => { }) });
+
+/* ---------- tic-tac-toe (each move is its own little hidden message) ---------- */
+const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
+function tttState(gm, moves) {
+  const g = { b: Array(9).fill(''), x: gm.by, o: null, turn: null, win: null, line: null, draw: false };
+  let next = 'X';
+  for (const mv of moves.sort((a, b) => a.t - b.t)) {
+    const i = mv.mv.i; if (g.win || g.draw || !(i >= 0 && i < 9) || g.b[i]) continue;
+    if (next === 'X' && mv.by !== g.x) continue;
+    if (next === 'O') { if (mv.by === g.x) continue; if (g.o && mv.by !== g.o) continue; g.o ||= mv.by }
+    g.b[i] = next;
+    const ln = LINES.find(l => l.every(k => g.b[k] === next));
+    if (ln) { g.win = mv.by; g.line = ln } else if (g.b.every(Boolean)) g.draw = true;
+    next = next === 'X' ? 'O' : 'X';
+  }
+  // X starts; the person who made the game goes first
+  if (!g.win && !g.draw) g.turn = next === 'X' ? g.x : g.o;
+  return g;
+}
+function gamesFrom(all) {
+  const out = {}, moves = {};
+  for (const m of all) if (m.mv && typeof m.mv.g === 'string') (moves[m.mv.g] ||= []).push(m);
+  for (const m of all) if (m.game === 'ttt') out[m.id] = tttState(m, moves[m.id] || []);
+  return out;
+}
+function heart(x, y) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const h = document.createElement('div'); h.className = 'heart'; h.textContent = '❤️';
+  h.style.left = (x - 30) + 'px'; h.style.top = (y - 40) + 'px'; document.body.append(h); setTimeout(() => h.remove(), 900);
+}
+
+/* ---------- drawing ---------- */
+const DCOLS = ['#000000', '#ff3b30', '#ff9500', '#ffcc00', '#34c759', '#0a84ff', '#af52de', '#ffffff'];
+const D = { col: '#000000', size: 8, strokes: [], cur: null };
+function openDraw() {
+  D.strokes = []; D.cur = null;
+  $('dCol').innerHTML = DCOLS.map(c => `<button type="button" data-dc="${c}" style="background:${c};${c === '#ffffff' ? 'box-shadow:inset 0 0 0 1px #ccc' : ''}" aria-label="Color ${c}" aria-pressed="${c === D.col}"></button>`).join('');
+  $('dSize').innerHTML = [4, 8, 16, 30].map(z => `<button type="button" data-ds="${z}" aria-label="Brush ${z}" aria-pressed="${z === D.size}"><i style="width:${Math.max(4, z / 1.4)}px;height:${Math.max(4, z / 1.4)}px"></i></button>`).join('');
+  redraw(); $('drawModal').classList.add('on');
+}
+function redraw() {
+  const cv = $('drawC'), x = cv.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.lineCap = x.lineJoin = 'round';
+  for (const s of [...D.strokes, D.cur].filter(Boolean)) {
+    x.strokeStyle = s.c; x.lineWidth = s.w; x.beginPath();
+    s.p.forEach(([px, py], k) => k ? x.lineTo(px, py) : x.moveTo(px, py));
+    if (s.p.length === 1) x.lineTo(s.p[0][0] + .1, s.p[0][1]);
+    x.stroke();
+  }
+}
+const dPos = e => { const cv = $('drawC'), r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height] };
+$('drawC').addEventListener('pointerdown', e => { $('drawC').setPointerCapture(e.pointerId); D.cur = { c: D.col, w: D.size * 2, p: [dPos(e)] }; redraw() });
+$('drawC').addEventListener('pointermove', e => { if (!D.cur) return; D.cur.p.push(dPos(e)); redraw() });
+for (const ev of ['pointerup', 'pointercancel']) $('drawC').addEventListener(ev, () => { if (D.cur) { D.strokes.push(D.cur); D.cur = null } });
+$('dCol').addEventListener('click', e => { const b = e.target.closest('[data-dc]'); if (b) { D.col = b.dataset.dc; $('dCol').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)) } });
+$('dSize').addEventListener('click', e => { const b = e.target.closest('[data-ds]'); if (b) { D.size = +b.dataset.ds; $('dSize').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)) } });
+$('dUndo').addEventListener('click', () => { D.strokes.pop(); redraw() });
+$('dClear').addEventListener('click', () => { D.strokes = []; redraw() });
+$('dX').addEventListener('click', () => $('drawModal').classList.remove('on'));
+$('dSend').addEventListener('click', () => {
+  if (!D.strokes.length) return toast('Draw something first!');
+  let q = .85, url = $('drawC').toDataURL('image/jpeg', q);
+  while (url.length > 400000 && q > .4) { q -= .1; url = $('drawC').toDataURL('image/jpeg', q) }
+  $('drawModal').classList.remove('on'); send({ img: url });
+});
+
+/* ---------- install as an app ---------- */
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.installEvt = e; showInstall() });
+function showInstall() {
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  $('sInstallG').hidden = standalone || !(S.installEvt || ios);
+  if (ios && !S.installEvt) $('sInstallSub').textContent = 'In Safari: tap Share, then "Add to Home Screen"';
+}
+$('sInstall').addEventListener('click', async () => {
+  if (S.installEvt) { S.installEvt.prompt(); const r = await S.installEvt.userChoice.catch(() => null); if (r?.outcome === 'accepted') { S.installEvt = null; showInstall() } }
+  else toast('In Safari, tap the Share button, then "Add to Home Screen"', 5000);
+});
+showInstall();
 
 boot();

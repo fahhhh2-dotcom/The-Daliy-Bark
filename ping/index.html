@@ -10,6 +10,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Ping">
 <title>Ping</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a84ff'/%3E%3Cpath d='M32 14c-11 0-20 7-20 16 0 5 3 10 8 13l-2 7 8-4c2 .4 4 .6 6 .6 11 0 20-7 20-16s-9-16-20-16z' fill='%23fff'/%3E%3C/svg%3E">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#000);--side:light-dark(#fff,#1c1c1e);--line:light-dark(#d8d8dc,#38383a);--ink:light-dark(#000,#fff);--soft:light-dark(#8a8a8e,#8d8d93);--blue:#0a84ff;--green:#34c759;--red:#ff3b30;--them:light-dark(#e9e9eb,#262629);--fill:light-dark(#eeeef0,#2c2c2e);--bar:light-dark(#f7f7f8ee,#1c1c1eee);--pop:light-dark(#fff,#2c2c2e)}
@@ -238,6 +240,27 @@ main[data-wall] .tail::before,main[data-wall] .tail::after{display:none}
 .srch button{border:0;background:var(--fill);border-radius:10px;padding:8px 10px;text-align:left;font-size:14px}
 .srch small{display:block;color:var(--soft);font-size:12px}
 .pollo{display:flex;gap:8px;margin-top:6px}
+.pinbar{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--bar);font-size:14px;border-left:0;border-right:0;border-top:0;width:100%;text-align:left}
+.pinbar span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pinbar b{color:var(--blue)}
+.bub a{color:inherit;text-decoration:underline;overflow-wrap:anywhere}
+.ttt{min-width:200px}
+.ttt b{display:block;margin-bottom:8px}
+.grid{display:grid;grid-template-columns:repeat(3,56px);gap:5px}
+.grid button{width:56px;height:56px;border:0;border-radius:10px;background:#0000001f;font-size:30px;font-weight:800;color:inherit;padding:0}
+.mine .grid button{background:#ffffff38}
+.grid button.win{background:var(--green)!important;color:#fff}
+.grid button:disabled{cursor:default}
+.tstat{display:block;font-size:13px;margin-top:8px;opacity:.9}
+.drawc{background:#fff;border-radius:12px;touch-action:none;width:100%;aspect-ratio:1;display:block;box-shadow:inset 0 0 0 1px var(--line)}
+.dtools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.dtools .dotc button{width:30px;height:30px}
+.dsz{display:flex;gap:4px}
+.dsz button{width:36px;height:36px;border:0;border-radius:8px;background:var(--fill);display:grid;place-items:center}
+.dsz button[aria-pressed=true]{outline:2px solid var(--blue)}
+.dsz i{display:block;border-radius:50%;background:var(--ink)}
+.heart{position:fixed;z-index:40;font-size:60px;pointer-events:none;animation:pop .8s ease-out forwards}
+@keyframes pop{0%{transform:scale(.3);opacity:0}30%{transform:scale(1.2);opacity:1}100%{transform:scale(1) translateY(-40px);opacity:0}}
 .toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));translate:-50% 0;background:#000d;color:#fff;padding:10px 16px;border-radius:12px;font-size:15px;z-index:30;max-width:90vw;text-align:center}
 
 /* calls */
@@ -303,6 +326,7 @@ main[data-wall] .tail::before,main[data-wall] .tail::after{display:none}
     </div>
   </div>
   <div class="banner" id="banner" hidden></div>
+  <div id="pinbar" hidden></div>
   <div id="msgs"><div class="hello"><p class="big">💬</p><p>Loading your messages…</p></div></div>
   <div id="emoBar"><div class="emo" id="emoPick"></div></div>
   <div id="ctx" hidden><span id="ctxT"></span><button type="button" class="xbtn" id="ctxX" aria-label="Cancel">✕</button></div>
@@ -324,6 +348,7 @@ main[data-wall] .tail::before,main[data-wall] .tail::after{display:none}
   <button type="button" data-act="reply">Reply</button>
   <button type="button" data-act="copy">Copy</button>
   <button type="button" data-act="fwd">Forward</button>
+  <button type="button" data-act="pinmsg">Pin message</button>
   <button type="button" data-act="edit">Edit</button>
   <button type="button" data-act="del" class="red">Delete</button>
 </div>
@@ -374,6 +399,8 @@ main[data-wall] .tail::before,main[data-wall] .tail::after{display:none}
   <button type="button" data-at="photo"><span>📷</span>Photo</button>
   <button type="button" data-at="loc"><span>📍</span>My location</button>
   <button type="button" data-at="poll"><span>📊</span>Poll</button>
+  <button type="button" data-at="draw"><span>✏️</span>Draw</button>
+  <button type="button" data-at="ttt"><span>🎮</span>Tic-tac-toe</button>
   <button type="button" data-at="fx"><span>🎉</span>Send with confetti</button>
 </div>
 
@@ -389,6 +416,20 @@ main[data-wall] .tail::before,main[data-wall] .tail::after{display:none}
     <div class="pollo"><input id="po3" maxlength="40" placeholder="Choice 4 (optional)"></div>
     <div class="acts"><button type="button" class="ghost" id="pollX">Cancel</button><button class="cta">Send poll</button></div>
   </form>
+</div>
+
+<div class="modal" id="drawModal" role="dialog" aria-modal="true" aria-labelledby="drawT">
+  <div class="card">
+    <h3 id="drawT">Draw</h3>
+    <canvas class="drawc" id="drawC" width="720" height="720" aria-label="Drawing area"></canvas>
+    <div class="dtools">
+      <span class="dotc" id="dCol"></span>
+      <span class="dsz" id="dSize"></span>
+      <button type="button" class="ghost" id="dUndo">Undo</button>
+      <button type="button" class="ghost" id="dClear">Clear</button>
+    </div>
+    <div class="acts"><button type="button" class="ghost" id="dX">Cancel</button><button type="button" class="cta" id="dSend">Send</button></div>
+  </div>
 </div>
 
 <div class="modal" id="iModal" role="dialog" aria-modal="true" aria-label="Chat details">
@@ -414,6 +455,7 @@ main[data-wall] .tail::before,main[data-wall] .tail::after{display:none}
 <div class="modal" id="sModal" role="dialog" aria-modal="true" aria-labelledby="sTitle">
   <div class="card set" id="setCard">
     <h3 id="sTitle">Settings</h3>
+    <div class="sgrp" id="sInstallG" hidden><button class="srow" type="button" id="sInstall"><span>📲 Install Ping as an app<small id="sInstallSub">Get Ping on your home screen</small></span><span class="chev">›</span></button></div>
     <div class="sgrp"><button class="srow" type="button" id="sProfile"><span style="display:flex;gap:12px;align-items:center"><span class="av" id="sAv" style="width:56px;height:56px">🙂</span><span><b id="sName">You</b><small id="sSub"></small></span></span><span class="chev">Edit ›</span></button></div>
 
     <div class="slbl">Appearance</div>
