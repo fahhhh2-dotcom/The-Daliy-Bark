@@ -1,7 +1,13 @@
 // Ping — messages and calls. Uses the same Firebase project as Cast.
 import { firebaseConfig } from './firebase-config.js';
 const FB = 'https://www.gstatic.com/firebasejs/10.12.2/';
-const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun2.l.google.com:19302'] }] };
+const ICE = {
+  iceServers: [
+    { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+    // free public relay: used only when the two devices can't reach each other directly
+    { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' }
+  ]
+};
 
 const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -145,9 +151,11 @@ async function start(u) {
     if (S.cur) markRead();
   }, e => banner(e.code === 'permission-denied' ? 'Ping needs its security rules turned on — see ping/SETUP.md.' : 'Could not load chats.')));
   // incoming calls
-  S.unsubs.push(onSnapshot(query(collection(db, 'pingCalls'), where('to', '==', S.me), where('status', '==', 'ringing')), snap => {
-    snap.forEach(d => { const c = d.data(); if (!S.seenCalls.has(d.id) && Date.now() - (c.t || 0) < 45000) { S.seenCalls.add(d.id); incoming(d.id, c) } });
-  }, () => { }));
+  const onCalls = snap => snap.forEach(d => { const c = d.data(); if (c.status === 'ringing' && !S.seenCalls.has(d.id) && Math.abs(Date.now() - (c.t || 0)) < 60000) { S.seenCalls.add(d.id); incoming(d.id, c) } });
+  S.unsubs.push(onSnapshot(query(collection(db, 'pingCalls'), where('to', '==', S.me), where('status', '==', 'ringing')), onCalls, e => {
+    if (e.code === 'permission-denied') { banner("Calls are blocked — paste Ping's Firebase rules (see ping/SETUP.md)."); return }
+    S.unsubs.push(onSnapshot(query(collection(db, 'pingCalls'), where('to', '==', S.me)), onCalls, () => banner("Couldn't listen for calls. Refresh Ping.")));
+  }));
   // first visit: set up profile
   try {
     const mine = await getDoc(doc(db, 'pingUsers', S.me));
@@ -171,6 +179,7 @@ const pic = c => c.dm ? face(other(c)) : (c.emoji || '💬');
 const blockedChat = c => c.dm && BLOCKED.includes(other(c));
 const unread = c => c.id !== S.cur && c.lastT && c.lastBy && c.lastBy !== S.me && c.lastT > (c.read?.[S.me] || 0);
 function drawRooms() {
+  if (!S.introDone && S.chats.length) { S.introDone = true; $('rooms').classList.add('intro'); setTimeout(() => $('rooms').classList.remove('intro'), 1200) }
   const all = S.chats.filter(c => !blockedChat(c)), list = all.filter(c => !S.q || title(c).toLowerCase().includes(S.q) || (c.last || '').toLowerCase().includes(S.q));
   const n = all.filter(unread).length; document.title = n ? `(${n}) Ping` : 'Ping';
   if (!all.length) { $('rooms').innerHTML = '<li class="empty-side">No messages yet.<br>Tap the pencil to text someone by their email or phone number.</li>'; return }
@@ -212,7 +221,7 @@ function drawHeader() {
 }
 function openRoom(id) {
   const c = chatOf(id); if (!c) return;
-  S.cur = id; S.openT = Date.now(); $('app').classList.add('chat'); closeMenu(); setCtx(null); stopTyping();
+  S.cur = id; S.openT = Date.now(); S.drawnFor = null; $('app').classList.add('chat'); closeMenu(); setCtx(null); stopTyping();
   drawHeader(); $('msg').disabled = false;
   if (matchMedia('(min-width:761px)').matches) $('msg').focus();
   drawRooms();
@@ -232,6 +241,7 @@ function openRoom(id) {
   markRead();
 }
 function closeRoom() {
+  $('side').classList.remove('back-anim'); void $('side').offsetWidth; $('side').classList.add('back-anim');
   $('app').classList.remove('chat'); stopTyping();
   if (S.unsubMsgs) S.unsubMsgs(); if (S.unsubTy) S.unsubTy(); S.unsubMsgs = S.unsubTy = null;
   S.cur = null; S.msgs = []; drawHeader(); drawRooms(); drawMsgs(); $('msg').disabled = true;
@@ -252,13 +262,16 @@ function drawMsgs(stick = true) {
   const near = box.scrollHeight - box.scrollTop - box.clientHeight < 160;
   if (!S.msgs.length) { box.innerHTML = `<div class="hello"><p class="big">${esc(pic(c))}</p><h3>${esc(title(c))}</h3><p>No messages yet. Say hi!</p></div><div id="typing"></div>`; drawTyping(); return }
   const M = S.msgs.filter(m => !m.mv); let out = '';
+  const seen = S.seenIds ||= new Set(), firstDraw = S.drawnFor !== c.id;
+  if (firstDraw) { seen.clear(); S.drawnFor = c.id }
+  const an = id => { const fresh = !firstDraw && !seen.has(id); seen.add(id); return fresh ? ' anim' : '' };
   const G = gamesFrom(S.msgs);
   M.forEach((m, i) => {
     const p = M[i - 1], n = M[i + 1], mine = m.by === S.me;
     const newStamp = !p || dayKey(p.t) !== dayKey(m.t) || m.t - p.t > 15 * 60e3;
     if (newStamp) out += `<div class="stamp"><b>${esc(fmtDay(m.t))}</b> ${esc(fmtT(m.t))}</div>`;
     if (m.call) {
-      out += `<button type="button" class="callrow${m.call.missed ? ' miss' : ''}" data-recall="${m.call.video ? 1 : 0}">${m.call.video ? SVG_VID : SVG_PHONE} ${esc(callText(m.call))}</button>`;
+      out += `<button type="button" class="callrow${m.call.missed ? ' miss' : ''}${an(m.id)}" data-recall="${m.call.video ? 1 : 0}">${m.call.video ? SVG_VID : SVG_PHONE} ${esc(callText(m.call))}</button>`;
       return;
     }
     const first = newStamp || p.by !== m.by || p.call;
@@ -288,7 +301,7 @@ function drawMsgs(stick = true) {
     else if (img) { body = `${fw}<img src="${img}" alt="Photo from ${esc(name(m.by))}" loading="lazy">${m.text ? `<span class="cap">${linkify(m.text)}</span>` : ''}`; cls += ' pic' }
     else if (aud) { body = `${q}<audio controls preload="metadata" src="${aud}"></audio>`; if (last) cls += ' tail' }
     else { body = `${fw}${q}${linkify(m.text)}${m.edited ? '<span class="ed">Edited</span>' : ''}`; if (big) cls += ' big'; else if (last) cls += ' tail' }
-    out += `<div class="row${mine ? ' mine' : ''}${first && !newStamp && mine ? ' gap' : ''}${re.length ? ' hasre' : ''}">${mine ? '' : `<span class="face${last ? '' : ' hide'}">${esc(face(m.by))}</span>`}<div class="${cls}" data-m="${esc(m.id)}" tabindex="0" role="button" title="${esc(fmtT(m.t))} · tap for reactions">${reH}${body}</div></div>`;
+    out += `<div class="row${an(m.id)}${mine ? ' mine' : ''}${first && !newStamp && mine ? ' gap' : ''}${re.length ? ' hasre' : ''}">${mine ? '' : `<span class="face${last ? '' : ' hide'}">${esc(face(m.by))}</span>`}<div class="${cls}" data-m="${esc(m.id)}" tabindex="0" role="button" title="${esc(fmtT(m.t))} · tap for reactions">${reH}${body}</div></div>`;
   });
   const lm = [...M].reverse().find(m => !m.call);
   if (lm && lm.by === S.me && M[M.length - 1] === lm) {
@@ -717,7 +730,7 @@ function drawMe() {
 /* ============ CALLS (WebRTC, Firestore does the hand-shake) ============ */
 const callBusy = () => !!S.call;
 function showCallUI(who, video, status, incoming) {
-  $('callUI').hidden = false; $('callUI').classList.remove('vidon');
+  $('callUI').hidden = false; $('callUI').classList.remove('vidon'); $('callUI').classList.add('ringing');
   $('cAv').textContent = face(who); $('cName').textContent = name(who); $('cStat').textContent = status;
   $('cIn').hidden = !incoming; $('cOn').hidden = incoming;
   $('cCam').hidden = !video; $('cMute').setAttribute('aria-pressed', 'false'); $('cCam').setAttribute('aria-pressed', 'false');
@@ -739,7 +752,9 @@ function makePC(callId, video) {
   pc.onicecandidate = e => { if (!e.candidate) return; const c = { from: S.me, c: e.candidate.toJSON() }; C.ready ? F.addDoc(F.collection(db, 'pingCalls', callId, 'cands'), c).catch(() => { }) : C.candQ.push(c) };
   pc.onconnectionstatechange = () => {
     const s = pc.connectionState;
-    if (s === 'connected' && !C.startAt) { C.startAt = Date.now(); stopRing(); tick() }
+    if (s === 'connected' && !C.startAt) { C.startAt = Date.now(); stopRing(); tick(); $('callUI').classList.remove('ringing') }
+    if (s === 'disconnected' && C.startAt) $('cStat').textContent = 'Reconnecting…';
+    if (s === 'connected' && C.startAt) tick();
     if (s === 'failed') { toast("Call couldn't connect. One of you may be on a network that blocks calls."); hangUp('ended') }
   };
   C.local.getTracks().forEach(t => pc.addTrack(t, C.local));
@@ -772,18 +787,21 @@ async function startCall(video) {
   try {
     const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
     await F.setDoc(ref, { from: S.me, to, video, chat: c.id, status: 'ringing', offer: { type: offer.type, sdp: offer.sdp }, t: Date.now() });
-  } catch (e) { toast(errMsg(e, 'start the call')); return cleanupCall() }
+  } catch (e) { toast(e?.code === 'permission-denied' ? "Calls are blocked by Firebase — paste Ping's rules (ping/SETUP.md)." : errMsg(e, 'start the call'), 6000); return cleanupCall() }
   flushCands(ref.id); listenCands(ref.id); ring('out');
   S.call.unsubDoc = F.onSnapshot(ref, async snap => {
     const d = snap.data(); if (!d || !S.call || S.call.id !== ref.id) return;
+    if (d.seenAt && !d.answer && !S.call.startAt) $('cStat').textContent = 'Ringing…';
     if (d.answer && !pc.currentRemoteDescription) {
       $('cStat').textContent = 'Connecting…';
+      S.call.connT = setTimeout(() => { if (S.call?.id === ref.id && !S.call.startAt) { toast("Couldn't connect the call. Try home Wi-Fi or phone data.", 6000); hangUp('ended') } }, 25000);
       await pc.setRemoteDescription(d.answer).catch(() => { });
       S.call.pendIce.forEach(x => pc.addIceCandidate(x).catch(() => { })); S.call.pendIce = [];
     }
     if (d.status === 'declined') { toast(name(to) + ' is busy'); finish(true) }
     if (d.status === 'ended') finish(false);
   }, () => { });
+  setTimeout(() => { if (S.call?.id === ref.id && !S.call.startAt && $('cStat').textContent === 'Calling…') $('cStat').textContent = 'Calling… (' + name(to) + ' needs Ping open)' }, 8000);
   S.call.noAns = setTimeout(() => { if (S.call?.id === ref.id && !S.call.startAt) { F.updateDoc(ref, { status: 'missed' }).catch(() => { }); toast('No answer'); finish(true) } }, 45000);
 }
 function incoming(id, d) {
@@ -791,6 +809,7 @@ function incoming(id, d) {
   if (callBusy()) { F.updateDoc(F.doc(db, 'pingCalls', id), { status: 'declined' }).catch(() => { }); return }
   S.call = { id, to: S.me, from: d.from, chat: d.chat, video: !!d.video, role: 'callee', offer: d.offer, candQ: [], pendIce: [], ready: true };
   showCallUI(d.from, !!d.video, `Ping ${d.video ? 'video' : 'voice'} call…`, true);
+  F.updateDoc(F.doc(db, 'pingCalls', id), { seenAt: Date.now() }).catch(() => { });
   ring('in');
   document.title = '📞 Incoming call · Ping';
   if (SET.notif && document.hidden && 'Notification' in window && Notification.permission === 'granted') { try { const n = new Notification('📞 ' + name(d.from) + ' is calling', { body: 'Open Ping to answer', tag: 'call' }); n.onclick = () => { focus(); n.close() } } catch { } }
@@ -813,6 +832,7 @@ $('cAccept').addEventListener('click', async () => {
   try {
     await pc.setRemoteDescription(C.offer);
     const ans = await pc.createAnswer(); await pc.setLocalDescription(ans);
+    C.connT = setTimeout(() => { if (S.call === C && !C.startAt) { toast("Couldn't connect the call. Try home Wi-Fi or phone data.", 6000); hangUp('ended') } }, 25000);
     await F.updateDoc(F.doc(db, 'pingCalls', C.id), { answer: { type: ans.type, sdp: ans.sdp }, status: 'accepted', at: Date.now() });
     listenCands(C.id);
     if (S.chats.some(c => c.id === C.chat)) openRoom(C.chat);
@@ -849,7 +869,7 @@ function finish(missed) {
 }
 function cleanupCall() {
   const C = S.call; if (!C) return;
-  stopRing(); clearInterval(S.tickT); clearTimeout(C.noAns); clearTimeout(C.giveUp);
+  stopRing(); clearInterval(S.tickT); clearTimeout(C.noAns); clearTimeout(C.giveUp); clearTimeout(C.connT);
   try { C.unsubDoc?.() } catch { } try { C.unsubC?.() } catch { }
   try { C.pc?.close() } catch { }
   C.local?.getTracks().forEach(t => t.stop());

@@ -261,6 +261,51 @@ main[data-wall] .tail::before,main[data-wall] .tail::after{display:none}
 .dsz i{display:block;border-radius:50%;background:var(--ink)}
 .heart{position:fixed;z-index:40;font-size:60px;pointer-events:none;animation:pop .8s ease-out forwards}
 @keyframes pop{0%{transform:scale(.3);opacity:0}30%{transform:scale(1.2);opacity:1}100%{transform:scale(1) translateY(-40px);opacity:0}}
+/* ===== animations ===== */
+@keyframes popIn{0%{opacity:0;transform:translateY(14px) scale(.85)}70%{transform:translateY(-2px) scale(1.03)}100%{opacity:1;transform:none}}
+@keyframes popInMine{0%{opacity:0;transform:translate(18px,14px) scale(.8)}70%{transform:translate(0,-2px) scale(1.03)}100%{opacity:1;transform:none}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes cardIn{from{opacity:0;transform:scale(.92) translateY(16px)}to{opacity:1;transform:none}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes menuIn{from{opacity:0;transform:scale(.85)}to{opacity:1;transform:none}}
+@keyframes bounce{0%,60%,100%{transform:translateY(0);opacity:.45}30%{transform:translateY(-6px);opacity:1}}
+@keyframes slideIn{from{transform:translateX(40px);opacity:.3}to{transform:none;opacity:1}}
+@keyframes slideBack{from{transform:translateX(-30px);opacity:.3}to{transform:none;opacity:1}}
+@keyframes float{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-10px) rotate(2deg)}}
+@keyframes ripple{0%{box-shadow:0 0 0 0 #ffffff66,0 0 0 0 #ffffff44}100%{box-shadow:0 0 0 30px #ffffff00,0 0 0 60px #ffffff00}}
+@keyframes badge{0%{transform:scale(0)}60%{transform:scale(1.3)}100%{transform:scale(1)}}
+@keyframes dotPulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--blue) 60%,transparent)}100%{box-shadow:0 0 0 8px transparent}}
+@keyframes wiggle{0%,100%{transform:rotate(0)}20%{transform:rotate(-12deg)}40%{transform:rotate(10deg)}60%{transform:rotate(-6deg)}80%{transform:rotate(4deg)}}
+@keyframes sendPop{0%{transform:scale(0)}70%{transform:scale(1.2)}100%{transform:scale(1)}}
+@keyframes winGlow{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+.row.anim{animation:popIn .38s cubic-bezier(.2,.8,.3,1.2) both}
+.row.mine.anim{animation-name:popInMine;transform-origin:bottom right}
+.row.anim:not(.mine){transform-origin:bottom left}
+.callrow.anim,.stamp.anim{animation:fadeUp .3s ease both}
+#rooms.intro li{animation:fadeUp .3s ease both}
+#rooms.intro li:nth-child(2){animation-delay:.03s}#rooms.intro li:nth-child(3){animation-delay:.06s}#rooms.intro li:nth-child(4){animation-delay:.09s}#rooms.intro li:nth-child(5){animation-delay:.12s}#rooms.intro li:nth-child(n+6){animation-delay:.15s}
+#rooms button{transition:background .2s,transform .12s}
+#rooms button:active{transform:scale(.98)}
+.unread{animation:dotPulse 1.6s ease-out 2}
+.modal.on{animation:fadeIn .2s ease both}
+.modal.on .card{animation:cardIn .3s cubic-bezier(.2,.8,.3,1.1) both}
+.menu:not([hidden]),.attach:not([hidden]){animation:menuIn .18s ease-out both;transform-origin:bottom center}
+.dots i{animation:bounce 1.2s infinite ease-in-out}
+.re{animation:badge .35s cubic-bezier(.2,.8,.3,1.4) both}
+.send:not(.mic){animation:sendPop .25s cubic-bezier(.2,.8,.3,1.4)}
+.send,.cb,.icon,.cta,.ghost,.cbtn span,.popt,.grid button{transition:transform .12s,background .2s,opacity .2s}
+.send:active,.cb:active,.icon:active,.cta:active,.cbtn:active span,.grid button:active{transform:scale(.88)}
+.logo{animation:float 3.5s ease-in-out infinite}
+.signin h1,.signin p,.gbtn{animation:fadeUp .6s ease both}.signin p{animation-delay:.1s}.gbtn{animation-delay:.2s}
+.callui:not([hidden]){animation:fadeIn .3s ease both}
+.callui.ringing .cinfo .av{animation:ripple 1.5s ease-out infinite}
+.callui.ringing #cAccept span{animation:wiggle 1s ease-in-out infinite}
+.grid button.win{animation:winGlow .6s ease 3}
+.popt i{transition:width .5s cubic-bezier(.2,.8,.3,1)}
+#pinbar:not([hidden]){animation:fadeUp .25s ease both}
+.toast:not([hidden]){animation:fadeUp .25s ease both}
+@media(max-width:760px){.app.chat main{animation:slideIn .28s cubic-bezier(.2,.8,.3,1) both}.app:not(.chat) aside.back-anim{animation:slideBack .28s cubic-bezier(.2,.8,.3,1) both}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));translate:-50% 0;background:#000d;color:#fff;padding:10px 16px;border-radius:12px;font-size:15px;z-index:30;max-width:90vw;text-align:center}
 
 /* calls */
