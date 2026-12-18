@@ -156,6 +156,7 @@ async function start(u) {
     if (e.code === 'permission-denied') { banner("Calls are blocked — paste Ping's Firebase rules (see ping/SETUP.md)."); return }
     S.unsubs.push(onSnapshot(query(collection(db, 'pingCalls'), where('to', '==', S.me)), onCalls, () => banner("Couldn't listen for calls. Refresh Ping.")));
   }));
+  setupPush();
   // first visit: set up profile
   try {
     const mine = await getDoc(doc(db, 'pingUsers', S.me));
@@ -396,7 +397,8 @@ async function send(extra, cid = S.cur) {
   const t = Date.now(), m = { by: S.me, text: '', t, ...extra };
   if (cid === S.cur && S.ctx?.type === 'reply') { m.reply = { id: S.ctx.id, by: S.ctx.by, text: S.ctx.text }; setCtx(null) }
   try {
-    await F.addDoc(F.collection(db, 'pingChats', c.id, 'messages'), m);
+    const mref = await F.addDoc(F.collection(db, 'pingChats', c.id, 'messages'), m);
+    if (!m.mv && !m.call) pingServer('/ping/msg', { chatId: c.id, msgId: mref.id });
     await F.updateDoc(F.doc(db, 'pingChats', c.id), { last: preview(m).slice(0, 90), lastBy: S.me, lastT: t, ['read.' + S.me]: t });
     if (!m.call) blipSend();
     if (m.fx === 'confetti') { S.played ||= new Set(); confetti() }
@@ -665,7 +667,8 @@ function drawSettings() {
   $('sColor').innerHTML = ACCENTS.map(([c, n]) => `<button type="button" data-c="${c}" style="background:${c}" aria-label="${n}" aria-pressed="${SET.accent === c}"></button>`).join('');
   const perm = 'Notification' in window ? Notification.permission : 'none';
   $('sNotif').checked = SET.notif && perm === 'granted'; $('sNotif').disabled = perm === 'none';
-  $('sNotifSub').textContent = perm === 'denied' ? 'Blocked in your browser settings — allow notifications for this site there' : perm === 'none' ? 'Not available in this browser' : 'Show new messages and calls while Ping is open';
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) && !(matchMedia('(display-mode: standalone)').matches || navigator.standalone);
+  $('sNotifSub').textContent = perm === 'denied' ? 'Blocked in your browser settings — allow notifications for this site there' : perm === 'none' || S.pushState === 'unsupported' ? (ios ? 'On iPhone, install Ping to your home screen first (see top of Settings)' : 'Not available in this browser') : S.pushState === 'on' ? 'On — calls and messages pop up even when Ping is closed' : S.pushState === 'noserver' ? 'Works while Ping is open. Pop-ups when closed need the Ping server turned on (ping/SETUP.md)' : 'Calls and messages pop up, even when Ping is closed';
   $('sWall').innerHTML = WALLS.map(([v, n, bg]) => `<button type="button" data-w="${v}" style="background:${bg};${v === 'none' ? 'box-shadow:inset 0 0 0 1px var(--line)' : ''}" aria-label="${n} wallpaper" aria-pressed="${SET.wall === v}"></button>`).join('');
   $('sSeen').checked = !p.hideSeen; $('sSeen').disabled = !S.users[S.me];
   $('sSounds').checked = SET.sounds; $('sRing').checked = SET.ring;
@@ -686,6 +689,7 @@ $('sRing').addEventListener('change', e => setSet('ring', e.target.checked));
 $('sNotif').addEventListener('change', async e => {
   if (e.target.checked && Notification.permission === 'default') await Notification.requestPermission();
   setSet('notif', e.target.checked && Notification.permission === 'granted');
+  if (SET.notif) setupPush();
 });
 async function patchProfile(patch) {
   const p = S.users[S.me]; if (!p) return;
@@ -789,6 +793,7 @@ async function startCall(video) {
     await F.setDoc(ref, { from: S.me, to, video, chat: c.id, status: 'ringing', offer: { type: offer.type, sdp: offer.sdp }, t: Date.now() });
   } catch (e) { toast(e?.code === 'permission-denied' ? "Calls are blocked by Firebase — paste Ping's rules (ping/SETUP.md)." : errMsg(e, 'start the call'), 6000); return cleanupCall() }
   flushCands(ref.id); listenCands(ref.id); ring('out');
+  pingServer('/ping/ring', { callId: ref.id });
   S.call.unsubDoc = F.onSnapshot(ref, async snap => {
     const d = snap.data(); if (!d || !S.call || S.call.id !== ref.id) return;
     if (d.seenAt && !d.answer && !S.call.startAt) $('cStat').textContent = 'Ringing…';
@@ -958,5 +963,31 @@ $('sInstall').addEventListener('click', async () => {
   else toast('In Safari, tap the Share button, then "Add to Home Screen"', 5000);
 });
 showInstall();
+
+/* ---------- pop-ups when Ping is closed (Web Push through the push server) ---------- */
+async function pushUrl() {
+  if (S.pushUrl !== undefined) return S.pushUrl;
+  try { S.pushUrl = ((await (await fetch('../weather/push.json', { cache: 'no-store' })).json()).url || '').replace(/\/$/, '') } catch { S.pushUrl = '' }
+  return S.pushUrl;
+}
+async function pingServer(path, body) {
+  const u = await pushUrl(); if (!u || !auth?.currentUser) return null;
+  try { const idToken = await auth.currentUser.getIdToken(); const r = await fetch(u + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken, ...body }) }); return r.ok ? r.json() : null } catch { return null }
+}
+const b64ToU8 = s => Uint8Array.from(atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+async function setupPush() {
+  S.pushState = 'off';
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) { S.pushState = 'unsupported'; return }
+  if (Notification.permission !== 'granted' || !SET.notif) return;
+  const u = await pushUrl(); if (!u) { S.pushState = 'noserver'; return }
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) { const { key } = await (await fetch(u + '/vapid')).json(); sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(key) }) }
+    const r = await pingServer('/ping/subscribe', { sub: sub.toJSON() });
+    S.pushState = r?.ok ? 'on' : 'error';
+  } catch { S.pushState = 'error' }
+  if ($('sModal').classList.contains('on')) drawSettings();
+}
 
 boot();

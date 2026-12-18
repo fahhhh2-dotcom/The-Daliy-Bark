@@ -8,7 +8,11 @@
 import { DurableObject } from "cloudflare:workers";
 
 const UA = "SkyCast weather app (https://skycastweather.com)";
-const ORIGINS = ["https://skycastweather.com", "https://www.skycastweather.com", "https://fahhhh2-dotcom.github.io"];
+const ORIGINS = ["https://skycastweather.com", "https://www.skycastweather.com", "https://fahhhh2-dotcom.github.io", "https://thedailybark.dog", "https://www.thedailybark.dog"];
+// Ping (thedailybark.dog/ping): rings phones for calls and shows new messages, even when Ping is closed.
+// It checks every request with Firebase, using the person's own sign-in, so nobody can fake a call.
+const PING_PROJECT = "pulse-d6322", PING_KEY = "AIzaSyARAjw_9Ve5vnNlvaBqToDpfxO9TAqTmfY";
+const FS = `https://firestore.googleapis.com/v1/projects/${PING_PROJECT}/databases/(default)/documents/`;
 const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^updates\.push\.services\.mozilla\.com$/, /(^|\.)push\.apple\.com$/, /(^|\.)notify\.windows\.com$/, /^push\.services\.mozilla\.com$/];
 const MAX_SUBS = 20000;
 const BUDGET = 45;          // outgoing requests per check (Workers Free allows 50)
@@ -76,7 +80,7 @@ export default {
   async fetch(req, env) {
     if (req.method === "OPTIONS") return cors(new Response(null, { status: 204 }), req);
     const path = new URL(req.url).pathname;
-    if (!["/vapid", "/subscribe", "/unsubscribe", "/test", "/health", "/email/subscribe", "/email/confirm", "/email/unsubscribe"].includes(path)) return cors(new Response("SkyCast alert server", { status: 200 }), req);
+    if (!["/vapid", "/subscribe", "/unsubscribe", "/test", "/health", "/email/subscribe", "/email/confirm", "/email/unsubscribe", "/ping/subscribe", "/ping/unsubscribe", "/ping/ring", "/ping/msg"].includes(path)) return cors(new Response("SkyCast alert server", { status: 200 }), req);
     const hub = env.HUB.get(env.HUB.idFromName("main"));
     return cors(await hub.fetch(req), req);
   },
@@ -95,6 +99,8 @@ export class Hub extends DurableObject {
       lat REAL NOT NULL, lon REAL NOT NULL, name TEXT, lang TEXT, created INTEGER, updated INTEGER, fails INTEGER DEFAULT 0, last_test INTEGER DEFAULT 0)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS sent (sub_id TEXT NOT NULL, alert_id TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (sub_id, alert_id))`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS ping_subs (id TEXT PRIMARY KEY, uid TEXT NOT NULL, endpoint TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created INTEGER, fails INTEGER DEFAULT 0)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS ping_done (k TEXT PRIMARY KEY, t INTEGER NOT NULL)`);
     // email updates: daily forecast and weather news (double opt-in, one-click unsubscribe)
     this.sql.exec(`CREATE TABLE IF NOT EXISTS emails (email TEXT PRIMARY KEY, token TEXT NOT NULL, confirmed INTEGER DEFAULT 0,
       lat REAL NOT NULL, lon REAL NOT NULL, name TEXT, lang TEXT, forecast INTEGER DEFAULT 1, news INTEGER DEFAULT 1,
@@ -140,6 +146,7 @@ export class Hub extends DurableObject {
         this.sql.exec("INSERT OR IGNORE INTO sent (sub_id, alert_id, t) VALUES (?, ?, ?)", id, a, now);
       return json({ ok: true });
     }
+    if (path.startsWith("/ping/")) return this.ping(path, b);
     if (path === "/email/subscribe") return this.emailSubscribe(b, req);
     if (path === "/unsubscribe") {
       if (typeof b.endpoint === "string") this.dropSub(await sha(b.endpoint));
@@ -163,13 +170,83 @@ export class Hub extends DurableObject {
     return json({ error: "Not found" }, 404);
   }
 
-  async push(sub, msg) {
+  // ===== Ping =====
+  async pingUid(idToken) {
+    if (typeof idToken !== "string" || idToken.length > 4000) return null;
+    try {
+      const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${PING_KEY}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken }) });
+      if (!r.ok) return null; const u = (await r.json()).users; return u && u[0] && u[0].localId || null;
+    } catch (e) { return null; }
+  }
+  async fsGet(path, idToken) {
+    try { const r = await fetch(FS + path, { headers: { Authorization: "Bearer " + idToken } }); return r.ok ? (await r.json()).fields || {} : null; } catch (e) { return null; }
+  }
+  async ping(path, b) {
+    const uid = await this.pingUid(b.idToken);
+    if (!uid) return json({ error: "Not signed in" }, 401);
+    const v = f => f ? (f.stringValue ?? (f.integerValue != null ? +f.integerValue : f.doubleValue ?? f.booleanValue)) : undefined;
+    const now = Date.now();
+    this.sql.exec("DELETE FROM ping_done WHERE t < ?", now - 86400000);
+    if (path === "/ping/subscribe") {
+      const s = b.sub, k = s && s.keys;
+      if (!s || typeof s.endpoint !== "string" || !okHost(s.endpoint) || !k || typeof k.p256dh !== "string" || typeof k.auth !== "string") return json({ error: "Bad subscription" }, 400);
+      try { if (unb64u(k.p256dh).length !== 65 || unb64u(k.auth).length !== 16) throw 0; } catch (e) { return json({ error: "Bad keys" }, 400); }
+      const id = await sha(s.endpoint);
+      this.sql.exec(`INSERT INTO ping_subs (id, uid, endpoint, p256dh, auth, created, fails) VALUES (?, ?, ?, ?, ?, ?, 0)
+        ON CONFLICT(id) DO UPDATE SET uid = excluded.uid, endpoint = excluded.endpoint, p256dh = excluded.p256dh, auth = excluded.auth, fails = 0`, id, uid, s.endpoint, k.p256dh, k.auth, now);
+      // keep each person's 6 newest devices
+      this.sql.exec("DELETE FROM ping_subs WHERE uid = ? AND id NOT IN (SELECT id FROM ping_subs WHERE uid = ? ORDER BY created DESC LIMIT 6)", uid, uid);
+      return json({ ok: true });
+    }
+    if (path === "/ping/unsubscribe") {
+      if (typeof b.endpoint === "string") this.sql.exec("DELETE FROM ping_subs WHERE id = ? AND uid = ?", await sha(b.endpoint), uid);
+      return json({ ok: true });
+    }
+    const send = async (to, msg, ttl) => {
+      let n = 0;
+      for (const sub of this.sql.exec("SELECT * FROM ping_subs WHERE uid = ?", to).toArray()) {
+        const r = await this.push(sub, msg, ttl);
+        if (r.gone) this.sql.exec("DELETE FROM ping_subs WHERE id = ?", sub.id); else if (r.ok) n++;
+      }
+      return n;
+    };
+    if (path === "/ping/ring") {
+      const id = String(b.callId || ""); if (!/^[A-Za-z0-9]{10,40}$/.test(id)) return json({ error: "Bad call" }, 400);
+      if (this.sql.exec("SELECT 1 FROM ping_done WHERE k = ?", "c:" + id).toArray().length) return json({ ok: true, dup: true });
+      const c = await this.fsGet("pingCalls/" + id, b.idToken);
+      if (!c || v(c.from) !== uid || v(c.status) !== "ringing" || Math.abs(now - (v(c.t) || 0)) > 90000) return json({ error: "No such call" }, 404);
+      this.sql.exec("INSERT OR IGNORE INTO ping_done (k, t) VALUES (?, ?)", "c:" + id, now);
+      const me = await this.fsGet("pingUsers/" + uid, b.idToken) || {};
+      const who = String(v(me.name) || "Someone").slice(0, 40), video = !!v(c.video);
+      const n = await send(v(c.to), { ping: "call", title: `${video ? "📹" : "📞"} ${who} is calling…`, body: `Ping ${video ? "video" : "voice"} call — tap to answer`, tag: "ping-call", url: "/ping/", callId: id }, 60);
+      return json({ ok: true, sent: n });
+    }
+    if (path === "/ping/msg") {
+      const cid = String(b.chatId || ""), mid = String(b.msgId || "");
+      if (!/^[A-Za-z0-9_]{5,140}$/.test(cid) || !/^[A-Za-z0-9]{10,40}$/.test(mid)) return json({ error: "Bad message" }, 400);
+      if (this.sql.exec("SELECT 1 FROM ping_done WHERE k = ?", "m:" + mid).toArray().length) return json({ ok: true, dup: true });
+      const [chat, m] = await Promise.all([this.fsGet("pingChats/" + cid, b.idToken), this.fsGet(`pingChats/${cid}/messages/${mid}`, b.idToken)]);
+      if (!chat || !m || v(m.by) !== uid || Math.abs(now - (v(m.t) || 0)) > 120000) return json({ error: "No such message" }, 404);
+      this.sql.exec("INSERT OR IGNORE INTO ping_done (k, t) VALUES (?, ?)", "m:" + mid, now);
+      const me = await this.fsGet("pingUsers/" + uid, b.idToken) || {};
+      const who = String(v(me.name) || "Someone").slice(0, 40);
+      const members = ((chat.members && chat.members.arrayValue && chat.members.arrayValue.values) || []).map(x => x.stringValue).filter(x => x && x !== uid).slice(0, 50);
+      const dm = !!v(chat.dm), text = String(v(m.text) || "");
+      const what = m.poll ? "📊 " + text : m.loc ? "📍 Location" : m.audio ? "🎤 Voice message" : m.img ? "📷 Photo" : m.game ? "🎮 Tic-tac-toe" : m.mv ? "🎮 Made a move" : m.call ? "📞 Call" : text;
+      const msg = { ping: "msg", title: dm ? who : String(v(chat.name) || "Group"), body: (dm ? "" : who + ": ") + what.slice(0, 140), tag: "ping-" + cid, url: "/ping/" };
+      let n = 0; for (const to of members) n += await send(to, msg, 3600);
+      return json({ ok: true, sent: n });
+    }
+    return json({ error: "Not found" }, 404);
+  }
+
+  async push(sub, msg, ttl = 21600) {
     try {
       const keys = await this.keys();
       const body = await encryptPayload(JSON.stringify(msg), sub.p256dh, sub.auth);
       const res = await fetch(sub.endpoint, {
         method: "POST", body,
-        headers: { Authorization: await vapidAuth(sub.endpoint, keys), TTL: "21600", Urgency: "high", "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream" }
+        headers: { Authorization: await vapidAuth(sub.endpoint, keys), TTL: String(ttl), Urgency: "high", "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream" }
       });
       return { ok: res.ok, status: res.status, gone: res.status === 404 || res.status === 410 };
     } catch (e) { return { ok: false, status: 0, gone: false }; }

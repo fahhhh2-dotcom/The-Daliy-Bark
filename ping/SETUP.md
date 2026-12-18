@@ -26,3 +26,21 @@ To test calls, sign in on two devices (like a phone and a computer) with **two d
 - **Texts** go to other Ping users, not to regular phone numbers. Your phone number is only used so friends can find you.
 - **Notifications** show while Ping is open in a tab. Turn them on in your profile.
 - People can't send messages with blocked words. It uses the same word filter as Cast.
+
+---
+
+## Step 4 (optional): Calls and messages pop up even when Ping is closed
+
+Your phone can only get a pop-up when Ping is closed if a small server sends it. Ping uses the free server that's already in this repo (`push-server/`, the same one SkyCast's weather alerts use). It just needs to be turned on once with a free Cloudflare account:
+
+1. Make a free account at **https://dash.cloudflare.com/sign-up**.
+2. In Cloudflare, click **Workers & Pages** once. It asks you to pick a `workers.dev` name, so pick anything.
+3. Copy your **Account ID**. It's on the right side of the Workers & Pages page.
+4. Click your profile icon, then **My Profile → API Tokens → Create Token**. Pick the **"Edit Cloudflare Workers"** template, then click **Continue → Create Token**, and copy the token.
+5. On GitHub, open this repo and go to **Settings → Secrets and variables → Actions → New repository secret**. Add two secrets:
+   - `CLOUDFLARE_API_TOKEN`: the token from step 4
+   - `CLOUDFLARE_ACCOUNT_ID`: the ID from step 3
+6. Go to the **Actions** tab, pick **"Deploy SkyCast alert server"**, and click **Run workflow**. When it turns green, the server is on. (This also turns on SkyCast's weather alerts.)
+7. In Ping, go to **Settings** and turn on **Pop-up notifications**.
+
+**iPhone:** pop-ups only work after you add Ping to your home screen. In Safari, tap **Share → Add to Home Screen**, then open Ping from the home screen and turn on notifications.
