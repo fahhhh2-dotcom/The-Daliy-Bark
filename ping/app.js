@@ -758,7 +758,7 @@ function showCallUI(who, video, status, incoming) {
   $('cCam').hidden = !video; $('cMute').setAttribute('aria-pressed', 'false'); $('cCam').setAttribute('aria-pressed', 'false');
   $('cMute').lastChild.textContent = 'Mute'; $('cCam').lastChild.textContent = 'Camera off';
 }
-function hideCallUI() { $('cSound').hidden = true; $('callUI').hidden = true; $('rVid').srcObject = null; $('lVid').srcObject = null; $('rAud').srcObject = null; $('rVid').hidden = $('lVid').hidden = true }
+function hideCallUI() { $('rImg').hidden = true; if ($('rImg').src.startsWith('blob:')) URL.revokeObjectURL($('rImg').src); $('rImg').removeAttribute('src'); $('cSound').hidden = true; $('callUI').hidden = true; $('rVid').srcObject = null; $('lVid').srcObject = null; $('rAud').srcObject = null; $('rVid').hidden = $('lVid').hidden = true }
 async function getMedia(video) {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error('nomedia');
   return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: video ? { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } } : false });
@@ -781,23 +781,112 @@ function makePC(callId, video) {
   C.paths = { mine: new Set(), theirs: new Set() };
   pc.onicecandidate = e => { if (!e.candidate) return; C.paths.mine.add(e.candidate.type || (/ typ (\w+)/.exec(e.candidate.candidate) || [])[1]); const c = { from: S.me, c: e.candidate.toJSON() }; C.ready ? F.addDoc(F.collection(db, 'pingCalls', callId, 'cands'), c).catch(() => { }) : C.candQ.push(c) };
   const up = () => { if (!C.startAt && S.call === C) { C.startAt = Date.now(); stopRing(); tick(); $('callUI').classList.remove('ringing') } };
-  pc.oniceconnectionstatechange = () => { const s = pc.iceConnectionState; if (s === 'checking' && !C.startAt) $('cStat').textContent = 'Connecting… (finding a path)'; if (s === 'connected' || s === 'completed') up(); if (s === 'failed' && !pc.connectionState) failCall() };
+  pc.oniceconnectionstatechange = () => { const s = pc.iceConnectionState; if (s === 'checking' && !C.startAt && !C.relay) $('cStat').textContent = 'Connecting… (finding a path)'; if (s === 'connected' || s === 'completed') up(); if (s === 'failed' && !pc.connectionState) startRelay() };
   pc.onconnectionstatechange = () => {
     const s = pc.connectionState;
     if (s === 'connected' && !C.startAt) { C.startAt = Date.now(); stopRing(); tick(); $('callUI').classList.remove('ringing') }
     if (s === 'disconnected' && C.startAt) $('cStat').textContent = 'Reconnecting…';
     if (s === 'connected' && C.startAt) tick();
-    if (s === 'failed') failCall()
+    if (s === 'failed') startRelay()
   };
   C.local.getTracks().forEach(t => pc.addTrack(t, C.local));
   if (video) { $('lVid').srcObject = C.local; $('lVid').hidden = false }
   return pc;
 }
+/* ---------- Ping relay: when a direct connection is impossible, the call goes through Ping's own server ---------- */
+const WORKLET = `
+class Cap extends AudioWorkletProcessor {
+  constructor() { super(); this.out = new Int16Array(640); this.n = 0; this.acc = 0; this.cnt = 0; this.t = 0; this.ratio = sampleRate / 16000 }
+  process(inputs) {
+    const ch = inputs[0] && inputs[0][0]; if (!ch) return true;
+    for (let i = 0; i < ch.length; i++) {
+      this.acc += ch[i]; this.cnt++; this.t += 1;
+      if (this.t >= this.ratio) { this.t -= this.ratio; const v = Math.max(-1, Math.min(1, this.acc / this.cnt)); this.acc = 0; this.cnt = 0;
+        this.out[this.n++] = v * 32767; if (this.n === 640) { this.port.postMessage(this.out.slice()); this.n = 0 } }
+    }
+    return true;
+  }
+}
+class Play extends AudioWorkletProcessor {
+  constructor() { super(); this.N = 48000; this.rb = new Float32Array(this.N); this.w = 0; this.r = 0; this.go = false; this.step = 16000 / sampleRate;
+    this.port.onmessage = e => { const d = e.data; for (let i = 0; i < d.length; i++) this.rb[(this.w++) % this.N] = d[i] / 32768;
+      if (this.w - this.r > 9600) this.r = this.w - 2400; if (!this.go && this.w - this.r >= 1600) this.go = true } }
+  process(_, outputs) {
+    const out = outputs[0][0];
+    for (let k = 0; k < out.length; k++) {
+      if (!this.go || this.w - this.r < 2) { out[k] = 0; if (this.go && this.w - this.r < 2) this.go = false; continue }
+      const i = Math.floor(this.r), f = this.r - i; out[k] = this.rb[i % this.N] * (1 - f) + this.rb[(i + 1) % this.N] * f; this.r += this.step;
+    }
+    for (let c = 1; c < outputs[0].length; c++) outputs[0][c].set(out);
+    return true;
+  }
+}
+registerProcessor('ping-cap', Cap); registerProcessor('ping-play', Play);`;
+async function startRelay() {
+  const C = S.call; if (!C || C.relay || !C.id) return;
+  C.relay = { live: false };
+  clearTimeout(C.connT);
+  $('cStat').textContent = 'Connecting through the Ping relay…';
+  F.updateDoc(F.doc(db, 'pingCalls', C.id), { relay: true }).catch(() => { });
+  try { C.pc?.close() } catch { }
+  const u = await pushUrl();
+  if (!u || S.call !== C) return failCall();
+  let ws;
+  try { ws = new WebSocket(u.replace(/^http/, 'ws') + '/ping/relay') } catch { return failCall() }
+  ws.binaryType = 'arraybuffer'; C.relay.ws = ws;
+  C.relay.giveUp = setTimeout(() => { if (S.call === C && !C.relay.live) failCall() }, 25000);
+  ws.onopen = async () => { try { ws.send(JSON.stringify({ idToken: await auth.currentUser.getIdToken(), callId: C.id })) } catch { failCall() } };
+  ws.onmessage = e => {
+    if (S.call !== C) return;
+    if (typeof e.data === 'string') {
+      let m = {}; try { m = JSON.parse(e.data) } catch { }
+      if ((m.t === 'ok' && m.peers > 0) || m.t === 'peer') relayLive(C);
+      if (m.t === 'bye' && C.relay.live) { toast(name(C.role === 'caller' ? C.to : C.from) + ' left the call'); hangUp('ended') }
+      if (m.t === 'err') failCall();
+      return;
+    }
+    const b = new Uint8Array(e.data);
+    if (b[0] === 1 && C.relay.play) C.relay.play.port.postMessage(new Int16Array(e.data.slice(1)));
+    if (b[0] === 2) { const img = $('rImg'), old = img.src; img.src = URL.createObjectURL(new Blob([b.subarray(1)], { type: 'image/jpeg' })); img.hidden = false; $('callUI').classList.add('vidon'); if (old.startsWith('blob:')) URL.revokeObjectURL(old) }
+  };
+  ws.onclose = () => { if (S.call === C) { if (C.relay.live) hangUp('ended'); else failCall() } };
+}
+async function relayLive(C) {
+  if (C.relay.live) return; C.relay.live = true; clearTimeout(C.relay.giveUp);
+  C.startAt = Date.now(); stopRing(); tick(); $('callUI').classList.remove('ringing');
+  try {
+    const ctx = C.relay.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === 'suspended') ctx.resume().catch(() => { $('cSound').hidden = false });
+    await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' })));
+    const src = ctx.createMediaStreamSource(new MediaStream(C.local.getAudioTracks()));
+    const cap = new AudioWorkletNode(ctx, 'ping-cap'), play = new AudioWorkletNode(ctx, 'ping-play', { outputChannelCount: [2] });
+    const mute = ctx.createGain(); mute.gain.value = 0;
+    src.connect(cap).connect(mute).connect(ctx.destination);
+    play.connect(ctx.destination); C.relay.play = play;
+    cap.port.onmessage = e => { const ws = C.relay.ws; if (ws?.readyState !== 1 || ws.bufferedAmount > 64000) return; const pcm = e.data, out = new Uint8Array(1 + pcm.byteLength); out[0] = 1; out.set(new Uint8Array(pcm.buffer), 1); ws.send(out) };
+  } catch { toast("Your browser couldn't start the sound for this call.") }
+  // video: small pictures a few times a second
+  if (C.video && C.local.getVideoTracks().length) {
+    const cv = document.createElement('canvas'), v = $('lVid');
+    C.relay.vid = setInterval(() => {
+      const ws = C.relay.ws, t = C.local.getVideoTracks()[0];
+      if (ws?.readyState !== 1 || !t?.enabled || ws.bufferedAmount > 150000 || !v.videoWidth) return;
+      const sc = 320 / Math.max(v.videoWidth, v.videoHeight); cv.width = Math.round(v.videoWidth * sc); cv.height = Math.round(v.videoHeight * sc);
+      cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
+      cv.toBlob(b => b && b.arrayBuffer().then(ab => { const o = new Uint8Array(1 + ab.byteLength); o[0] = 2; o.set(new Uint8Array(ab), 1); if (ws.readyState === 1) ws.send(o) }), 'image/jpeg', .55);
+    }, 200);
+  }
+}
+function stopRelay(C) {
+  const R = C?.relay; if (!R) return;
+  clearTimeout(R.giveUp); clearInterval(R.vid);
+  try { R.ws?.close() } catch { } try { R.ctx?.close() } catch { }
+}
 function failCall() {
   if (!S.call) return;
   const P = S.call.paths || { mine: new Set(), theirs: new Set() };
-  const why = !P.theirs.size ? "the other device never sent its connection info — make sure both have the newest Ping (refresh both)"
-    : !P.mine.has('relay') && !P.theirs.has('relay') ? "your networks block a direct connection and the free relay didn't answer"
+  const why = S.call.relay ? "the Ping relay couldn't link you up — check both internet connections and make sure both have the newest Ping (close and reopen it)"
+    : !P.theirs.size ? "the other device never sent its connection info — make sure both have the newest Ping (refresh both)"
     : "the connection was blocked";
   toast("Call couldn't connect: " + why + '.', 9000);
   hangUp('ended');
@@ -839,10 +928,11 @@ async function startCall(video) {
     if (d.seenAt && !d.answer && !S.call.startAt) $('cStat').textContent = 'Ringing…';
     if (d.answer && !pc.currentRemoteDescription) {
       $('cStat').textContent = 'Connecting…';
-      S.call.connT = setTimeout(() => { if (S.call?.id === ref.id && !S.call.startAt) { failCall() } }, 25000);
+      S.call.connT = setTimeout(() => { if (S.call?.id === ref.id && !S.call.startAt) startRelay() }, 9000);
       await pc.setRemoteDescription(d.answer).catch(() => { });
       S.call.pendIce.forEach(x => pc.addIceCandidate(x).catch(() => { })); S.call.pendIce = [];
     }
+    if (d.relay && S.call && !S.call.relay && d.answer) startRelay();
     if (d.status === 'declined') { toast(name(to) + ' is busy'); finish(true) }
     if (d.status === 'ended') finish(false);
   }, () => { });
@@ -860,6 +950,7 @@ function incoming(id, d) {
   if (SET.notif && document.hidden && 'Notification' in window && Notification.permission === 'granted') { try { const n = new Notification('📞 ' + name(d.from) + ' is calling', { body: 'Open Ping to answer', tag: 'call' }); n.onclick = () => { focus(); n.close() } } catch { } }
   S.call.unsubDoc = F.onSnapshot(F.doc(db, 'pingCalls', id), snap => {
     const x = snap.data(); if (!x || S.call?.id !== id) return;
+    if (x.relay && S.call.accepted && !S.call.relay) startRelay();
     if (x.status === 'ended' || x.status === 'missed') { if (!S.call.startAt && !S.call.accepted) toast('Missed call from ' + name(d.from)); cleanupCall() }
   }, () => { });
   S.call.giveUp = setTimeout(() => { if (S.call?.id === id && !S.call.accepted) cleanupCall() }, 46000);
@@ -880,14 +971,14 @@ $('cAccept').addEventListener('click', async () => {
   try {
     await pc.setRemoteDescription(C.offer);
     const ans = await pc.createAnswer(); await pc.setLocalDescription(ans);
-    C.connT = setTimeout(() => { if (S.call === C && !C.startAt) { failCall() } }, 25000);
+    C.connT = setTimeout(() => { if (S.call === C && !C.startAt) startRelay() }, 9000);
     await F.updateDoc(F.doc(db, 'pingCalls', C.id), { answer: { type: ans.type, sdp: ans.sdp }, status: 'accepted', at: Date.now() });
     listenCands(C.id);
   } catch (e) { toast(errMsg(e, 'answer')); return hangUp('ended') }
   try { if (S.chats.some(c => c.id === C.chat) && S.cur !== C.chat) openRoom(C.chat) } catch { }
 });
 $('cDecline').addEventListener('click', () => hangUp('declined'));
-$('cSound').addEventListener('click', () => { $('rAud').play().then(() => $('cSound').hidden = true).catch(() => { }) });
+$('cSound').addEventListener('click', () => { S.call?.relay?.ctx?.resume(); $('rAud').play().then(() => $('cSound').hidden = true).catch(() => { $('cSound').hidden = !!S.call?.relay }) });
 $('cEnd').addEventListener('click', () => hangUp('ended'));
 $('cMute').addEventListener('click', () => {
   const C = S.call; if (!C?.local) return;
@@ -921,6 +1012,7 @@ function cleanupCall() {
   stopRing(); clearInterval(S.tickT); clearTimeout(C.noAns); clearTimeout(C.giveUp); clearTimeout(C.connT);
   try { C.unsubDoc?.() } catch { } try { C.unsubC?.() } catch { }
   try { C.pc?.close() } catch { }
+  stopRelay(C);
   C.local?.getTracks().forEach(t => t.stop());
   S.call = null; hideCallUI(); document.title = 'Ping';
 }

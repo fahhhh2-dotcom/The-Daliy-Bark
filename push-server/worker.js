@@ -80,6 +80,11 @@ export default {
   async fetch(req, env) {
     if (req.method === "OPTIONS") return cors(new Response(null, { status: 204 }), req);
     const path = new URL(req.url).pathname;
+    // Ping call relay: a live connection that passes call audio/video between two people
+    if (path === "/ping/relay") {
+      if (req.headers.get("Upgrade") !== "websocket") return new Response("Expected WebSocket", { status: 426 });
+      return env.HUB.get(env.HUB.idFromName("main")).fetch(req);
+    }
     if (!["/vapid", "/subscribe", "/unsubscribe", "/test", "/health", "/email/subscribe", "/email/confirm", "/email/unsubscribe", "/ping/subscribe", "/ping/unsubscribe", "/ping/ring", "/ping/msg", "/ping/turn"].includes(path)) return cors(new Response("SkyCast alert server", { status: 200 }), req);
     const hub = env.HUB.get(env.HUB.idFromName("main"));
     return cors(await hub.fetch(req), req);
@@ -118,6 +123,7 @@ export class Hub extends DurableObject {
 
   async fetch(req) {
     const path = new URL(req.url).pathname;
+    if (path === "/ping/relay") return this.relay(req);
     if (path === "/tick") { await this.tick(); return new Response("ok"); }
     if (path === "/vapid") return json({ key: (await this.keys()).pub });
     if (path === "/emailtick") { await this.emailTick(); return new Response("ok"); }
@@ -168,6 +174,53 @@ export class Hub extends DurableObject {
       return json({ ok: r.ok, status: r.status }, r.ok ? 200 : 502);
     }
     return json({ error: "Not found" }, 404);
+  }
+
+  // ===== Ping call relay =====
+  // Each call gets a little room. The two people in the call connect, prove who they are
+  // (Firebase sign-in + they must be in that call), then everything one sends goes to the other.
+  relay(req) {
+    const o = req.headers.get("Origin") || "";
+    if (!ORIGINS.includes(o) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o)) return new Response("Forbidden", { status: 403 });
+    const rooms = this.rooms ||= new Map();
+    const [client, server] = Object.values(new WebSocketPair());
+    server.accept();
+    const me = { ws: server, ok: false, room: null };
+    const kill = setTimeout(() => { if (!me.ok) try { server.close(4001, "no auth") } catch (e) { } }, 15000);
+    const others = () => [...(rooms.get(me.room) || [])].filter(x => x !== me);
+    server.addEventListener("message", async ev => {
+      if (!me.ok) {
+        if (me.checking || typeof ev.data !== "string") return;
+        me.checking = true;
+        let b; try { b = JSON.parse(ev.data); } catch (e) { return server.close(4002, "bad"); }
+        const callId = String(b.callId || "");
+        const uid = /^[A-Za-z0-9]{10,40}$/.test(callId) ? await this.pingUid(b.idToken) : null;
+        const c = uid ? await this.fsGet("pingCalls/" + callId, b.idToken) : null;
+        const v = f => f ? f.stringValue : undefined;
+        if (!c || (v(c.from) !== uid && v(c.to) !== uid)) { try { server.send(JSON.stringify({ t: "err" })); server.close(4003, "denied"); } catch (e) { } return; }
+        clearTimeout(kill);
+        me.ok = true; me.room = callId; me.uid = uid;
+        if (!rooms.has(callId)) rooms.set(callId, new Set());
+        const room = rooms.get(callId);
+        for (const x of [...room]) if (x.uid === uid) { room.delete(x); try { x.ws.close(4004, "replaced"); } catch (e) { } }
+        room.add(me);
+        server.send(JSON.stringify({ t: "ok", peers: others().length }));
+        for (const x of others()) try { x.ws.send(JSON.stringify({ t: "peer" })); } catch (e) { }
+        return;
+      }
+      if (typeof ev.data === "string") { for (const x of others()) try { x.ws.send(ev.data.slice(0, 2000)); } catch (e) { } return; }
+      if (ev.data.byteLength > 300000) return;
+      for (const x of others()) try { x.ws.send(ev.data); } catch (e) { }
+    });
+    const bye = () => {
+      clearTimeout(kill);
+      const room = rooms.get(me.room); if (!room) return;
+      room.delete(me);
+      for (const x of room) try { x.ws.send(JSON.stringify({ t: "bye" })); } catch (e) { }
+      if (!room.size) rooms.delete(me.room);
+    };
+    server.addEventListener("close", bye); server.addEventListener("error", bye);
+    return new Response(null, { status: 101, webSocket: client });
   }
 
   // ===== Ping =====
