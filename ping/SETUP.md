@@ -18,7 +18,7 @@ Ping uses the **same Firebase project as Cast** (`pulse-d6322`), so you don't ne
 ## Step 3: Try it
 
 Go to **https://thedailybark.dog/ping/** and sign in with Google.
-To test calls, sign in on two devices (like a phone and a computer) with **two different Google accounts**, find each other by email, then tap the phone or video button.
+To test calls, sign in on two devices (like a phone and a computer) with **two different Google accounts**, find each other by Ping number (it's in Settings), then tap the phone or video button.
 
 ## Good to know
 

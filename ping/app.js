@@ -203,7 +203,7 @@ function drawRooms() {
   if (!S.introDone && S.chats.length) { S.introDone = true; $('rooms').classList.add('intro'); setTimeout(() => $('rooms').classList.remove('intro'), 1200) }
   const all = S.chats.filter(c => !blockedChat(c)), list = all.filter(c => !S.q || title(c).toLowerCase().includes(S.q) || (c.last || '').toLowerCase().includes(S.q));
   const n = all.filter(unread).length; document.title = n ? `(${n}) Ping` : 'Ping';
-  if (!all.length) { $('rooms').innerHTML = '<li class="empty-side">No messages yet.<br>Tap the pencil to text someone by their email or phone number.</li>'; return }
+  if (!all.length) { $('rooms').innerHTML = '<li class="empty-side">No messages yet.<br>Tap the pencil or the keypad and type a friend’s Ping number.</li>'; return }
   $('rooms').innerHTML = list.map(c => `<li><button data-id="${esc(c.id)}" aria-current="${c.id === S.cur}">${unread(c) ? '<span class="unread" aria-label="Unread"></span>' : ''}<span class="av">${esc(pic(c))}</span><span class="txt"><span class="hd"><span class="rn">${S.pins.includes(c.id) ? '<span class="pin">📌 </span>' : ''}${esc(title(c))}</span><span class="rt">${MUTED.includes(c.id) ? '<span class="muteic">🔕</span> ' : ''}${esc(shortT(c.lastT))} ›</span></span><span class="rl">${c.last ? esc((c.lastBy && c.lastBy !== S.me && !c.dm ? name(c.lastBy) + ': ' : '') + c.last) : 'No messages yet'}</span></span></button></li>`).join('') || '<li class="empty-side">No results</li>';
 }
 $('rooms').addEventListener('click', e => { const b = e.target.closest('button[data-id]'); if (b) openRoom(b.dataset.id) });
@@ -279,7 +279,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { ma
 /* ---------- draw messages ---------- */
 function drawMsgs(stick = true) {
   const box = $('msgs'), c = chatOf(S.cur);
-  if (!c) { box.innerHTML = `<div class="hello"><p class="big">💬</p><h3>Ping</h3><p>${S.chats.length ? 'Pick a conversation, or start a new one.' : 'Text a friend by their email or phone number, or start a group.'}</p><button class="cta" type="button" data-new>New Message</button></div>`; return }
+  if (!c) { box.innerHTML = `<div class="hello"><p class="big">💬</p><h3>Ping</h3><p>${S.chats.length ? 'Pick a conversation, or start a new one.' : 'Type a friend’s 6-digit Ping number to text or call them, or start a group.'}</p><button class="cta" type="button" data-new>New Message</button></div>`; return }
   const near = box.scrollHeight - box.scrollTop - box.clientHeight < 160;
   if (!S.msgs.length) { box.innerHTML = `<div class="hello"><p class="big">${esc(pic(c))}</p><h3>${esc(title(c))}</h3><p>No messages yet. Say hi!</p></div><div id="typing"></div>`; drawTyping(); return }
   const M = S.msgs.filter(m => !m.mv); let out = '';
@@ -558,7 +558,7 @@ addEventListener('keydown', e => { if (e.key === 'Escape') { closeMenu(); $('dia
 async function doFind() {
   const r = await lookup($('to').value), f = $('found');
   if (r.err) { f.innerHTML = `<p class="miss">${esc(r.err)}</p>`; return }
-  if (!r.ids.length) { f.innerHTML = '<p class="miss">Nobody on Ping has that email or phone yet. Send them the link to Ping so they can sign up!</p>'; return }
+  if (!r.ids.length) { f.innerHTML = '<p class="miss">Nobody has that Ping number. Check it, or send your friend the link to Ping so they can get one!</p>'; return }
   f.innerHTML = r.ids.map(personBtn).join('');
 }
 $('findBtn').addEventListener('click', doFind);
@@ -576,7 +576,7 @@ function drawChips() { $('gList').innerHTML = S.gPeople.map((id, i) => `<span>${
 $('gList').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b) { S.gPeople.splice(+b.dataset.rm, 1); drawChips() } });
 async function addPerson() {
   const r = await lookup($('gTo').value), m = $('gMiss');
-  if (r.err || !r.ids.length) { m.hidden = false; m.textContent = r.err || 'Nobody on Ping has that email or phone yet.'; return }
+  if (r.err || !r.ids.length) { m.hidden = false; m.textContent = r.err || 'Nobody has that Ping number.'; return }
   m.hidden = true; for (const id of r.ids) if (!S.gPeople.includes(id)) S.gPeople.push(id); $('gTo').value = ''; drawChips(); $('gTo').focus();
 }
 $('gAdd').addEventListener('click', addPerson);
@@ -634,7 +634,7 @@ $('info').addEventListener('click', async e => {
   if (a === 'rename') { const n = $('gRename').value.trim(); if (!n) return; F.updateDoc(ref, { name: n }).then(() => toast('Renamed')).catch(er => toast(errMsg(er, 'rename'))) }
   if (a === 'add') {
     const r = await lookup($('gAdd2').value), m = $('gAddMiss');
-    if (r.err || !r.ids.length) { m.hidden = false; m.textContent = r.err || 'Nobody on Ping has that email or phone yet.'; return }
+    if (r.err || !r.ids.length) { m.hidden = false; m.textContent = r.err || 'Nobody has that Ping number.'; return }
     const mem = [...new Set([...c.members, ...r.ids])];
     F.updateDoc(ref, { members: mem }).then(() => { toast('Added'); setTimeout(openInfo, 300) }).catch(er => toast(errMsg(er, 'add them')));
   }
