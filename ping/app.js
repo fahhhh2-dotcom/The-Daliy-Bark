@@ -778,9 +778,10 @@ function makePC(callId, video) {
     $('rAud').srcObject = C.remote; $('rAud').play?.().catch(() => { $('cSound').hidden = false });
     if (video) { $('rVid').srcObject = C.remote; $('rVid').hidden = false; $('callUI').classList.add('vidon') }
   };
-  pc.onicecandidate = e => { if (!e.candidate) return; const c = { from: S.me, c: e.candidate.toJSON() }; C.ready ? F.addDoc(F.collection(db, 'pingCalls', callId, 'cands'), c).catch(() => { }) : C.candQ.push(c) };
+  C.paths = { mine: new Set(), theirs: new Set() };
+  pc.onicecandidate = e => { if (!e.candidate) return; C.paths.mine.add(e.candidate.type || (/ typ (\w+)/.exec(e.candidate.candidate) || [])[1]); const c = { from: S.me, c: e.candidate.toJSON() }; C.ready ? F.addDoc(F.collection(db, 'pingCalls', callId, 'cands'), c).catch(() => { }) : C.candQ.push(c) };
   const up = () => { if (!C.startAt && S.call === C) { C.startAt = Date.now(); stopRing(); tick(); $('callUI').classList.remove('ringing') } };
-  pc.oniceconnectionstatechange = () => { const s = pc.iceConnectionState; if (s === 'connected' || s === 'completed') up(); if (s === 'failed' && !pc.connectionState) failCall() };
+  pc.oniceconnectionstatechange = () => { const s = pc.iceConnectionState; if (s === 'checking' && !C.startAt) $('cStat').textContent = 'Connecting… (finding a path)'; if (s === 'connected' || s === 'completed') up(); if (s === 'failed' && !pc.connectionState) failCall() };
   pc.onconnectionstatechange = () => {
     const s = pc.connectionState;
     if (s === 'connected' && !C.startAt) { C.startAt = Date.now(); stopRing(); tick(); $('callUI').classList.remove('ringing') }
@@ -794,7 +795,11 @@ function makePC(callId, video) {
 }
 function failCall() {
   if (!S.call) return;
-  toast(S.relay ? "Call couldn't connect. Check both internet connections and try again." : "Call couldn't connect — the two networks block each other. Turn on Ping's call relay (ping/SETUP.md, step 5).", 7000);
+  const P = S.call.paths || { mine: new Set(), theirs: new Set() };
+  const why = !P.theirs.size ? "the other device never sent its connection info — make sure both have the newest Ping (refresh both)"
+    : !P.mine.has('relay') && !P.theirs.has('relay') ? "your networks block a direct connection and the free relay didn't answer"
+    : "the connection was blocked";
+  toast("Call couldn't connect: " + why + '.', 9000);
   hangUp('ended');
 }
 function flushCands(callId) { const C = S.call; C.ready = true; for (const c of C.candQ) F.addDoc(F.collection(db, 'pingCalls', callId, 'cands'), c).catch(() => { }); C.candQ = [] }
@@ -803,6 +808,7 @@ function listenCands(callId) {
   C.unsubC = F.onSnapshot(F.collection(db, 'pingCalls', callId, 'cands'), snap => {
     snap.docChanges().forEach(ch => {
       const d = ch.doc.data(); if (ch.type !== 'added' || d.from === S.me || !d.c) return;
+      C.paths?.theirs.add((/ typ (\w+)/.exec(d.c.candidate || '') || [])[1]);
       if (C.pc.remoteDescription) C.pc.addIceCandidate(d.c).catch(() => { }); else C.pendIce.push(d.c);
     });
   }, () => { });
@@ -816,8 +822,10 @@ async function startCall(video) {
   ac();
   S.call = { id: null, to, from: S.me, chat: c.id, video, role: 'caller', candQ: [], pendIce: [], ready: false };
   showCallUI(to, video, 'Calling…', false);
+  const permT = setTimeout(() => { if (S.call?.role === 'caller' && !S.call.pc) $('cStat').textContent = `Tap "Allow" to let Ping use your microphone${video ? ' and camera' : ''}` }, 2500);
   try { [S.call.local] = await Promise.all([getMedia(video), iceConfig()]) }
-  catch { hideCallUI(); S.call = null; return toast(video ? 'Ping needs camera and microphone permission to call.' : 'Ping needs microphone permission to call.') }
+  catch { hideCallUI(); S.call = null; return toast((video ? 'Ping needs camera and microphone permission to call.' : 'Ping needs microphone permission to call.') + ' Allow it from the 🔒 next to the website address.', 7000) }
+  clearTimeout(permT); if (!S.call) return;
   const ref = F.doc(F.collection(db, 'pingCalls')); S.call.id = ref.id;
   const pc = S.call.pc = makePC(ref.id, video);
   try {
@@ -859,12 +867,15 @@ function incoming(id, d) {
 $('cAccept').addEventListener('click', async () => {
   const C = S.call; if (!C || C.role !== 'callee') return;
   C.accepted = true; stopRing(); document.title = 'Ping';
-  $('cIn').hidden = true; $('cOn').hidden = false; $('cStat').textContent = 'Connecting…';
+  $('cIn').hidden = true; $('cOn').hidden = false; $('cStat').textContent = 'Starting your microphone…';
+  const permT = setTimeout(() => { if (S.call === C && !C.pc) $('cStat').textContent = `Tap "Allow" to let Ping use your microphone${C.video ? ' and camera' : ''} (look near the top of your screen)` }, 2500);
   try { [C.local] = await Promise.all([getMedia(C.video), iceConfig()]) }
   catch {
     if (C.video) { try { C.local = await getMedia(false); C.video = false; $('cCam').hidden = true; toast('Camera blocked — joined with voice only') } catch { } }
-    if (!C.local) { toast('Ping needs microphone permission to answer.'); return hangUp('declined') }
+    if (!C.local) { clearTimeout(permT); toast('Ping needs microphone permission to answer. Allow it from the 🔒 next to the website address.', 7000); return hangUp('declined') }
   }
+  clearTimeout(permT); if (S.call !== C) return;
+  $('cStat').textContent = 'Connecting…';
   const pc = C.pc = makePC(C.id, C.video);
   try {
     await pc.setRemoteDescription(C.offer);
