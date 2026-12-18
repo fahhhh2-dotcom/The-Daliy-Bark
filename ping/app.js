@@ -758,30 +758,44 @@ function showCallUI(who, video, status, incoming) {
   $('cCam').hidden = !video; $('cMute').setAttribute('aria-pressed', 'false'); $('cCam').setAttribute('aria-pressed', 'false');
   $('cMute').lastChild.textContent = 'Mute'; $('cCam').lastChild.textContent = 'Camera off';
 }
-function hideCallUI() { $('callUI').hidden = true; $('rVid').srcObject = null; $('lVid').srcObject = null; $('rAud').srcObject = null; $('rVid').hidden = $('lVid').hidden = true }
+function hideCallUI() { $('cSound').hidden = true; $('callUI').hidden = true; $('rVid').srcObject = null; $('lVid').srcObject = null; $('rAud').srcObject = null; $('rVid').hidden = $('lVid').hidden = true }
 async function getMedia(video) {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error('nomedia');
   return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: video ? { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } } : false });
 }
+async function iceConfig() {
+  if (S.ice && Date.now() - S.ice.at < 3600e3) return S.ice.cfg;
+  const r = await Promise.race([pingServer('/ping/turn', {}), new Promise(res => setTimeout(() => res(null), 3500))]);
+  const cfg = r?.iceServers?.length ? { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, ...r.iceServers] } : ICE;
+  S.relay = !!r?.relay; S.ice = { at: Date.now(), cfg };
+  return cfg;
+}
 function makePC(callId, video) {
-  const pc = new RTCPeerConnection(ICE), C = S.call;
+  const pc = new RTCPeerConnection(S.ice?.cfg || ICE), C = S.call;
   C.remote = new MediaStream();
   pc.ontrack = e => {
     if (e.streams[0]) e.streams[0].getTracks().forEach(t => C.remote.addTrack(t)); else C.remote.addTrack(e.track);
-    $('rAud').srcObject = C.remote; $('rAud').play?.().catch(() => { });
+    $('rAud').srcObject = C.remote; $('rAud').play?.().catch(() => { $('cSound').hidden = false });
     if (video) { $('rVid').srcObject = C.remote; $('rVid').hidden = false; $('callUI').classList.add('vidon') }
   };
   pc.onicecandidate = e => { if (!e.candidate) return; const c = { from: S.me, c: e.candidate.toJSON() }; C.ready ? F.addDoc(F.collection(db, 'pingCalls', callId, 'cands'), c).catch(() => { }) : C.candQ.push(c) };
+  const up = () => { if (!C.startAt && S.call === C) { C.startAt = Date.now(); stopRing(); tick(); $('callUI').classList.remove('ringing') } };
+  pc.oniceconnectionstatechange = () => { const s = pc.iceConnectionState; if (s === 'connected' || s === 'completed') up(); if (s === 'failed' && !pc.connectionState) failCall() };
   pc.onconnectionstatechange = () => {
     const s = pc.connectionState;
     if (s === 'connected' && !C.startAt) { C.startAt = Date.now(); stopRing(); tick(); $('callUI').classList.remove('ringing') }
     if (s === 'disconnected' && C.startAt) $('cStat').textContent = 'Reconnecting…';
     if (s === 'connected' && C.startAt) tick();
-    if (s === 'failed') { toast("Call couldn't connect. One of you may be on a network that blocks calls."); hangUp('ended') }
+    if (s === 'failed') failCall()
   };
   C.local.getTracks().forEach(t => pc.addTrack(t, C.local));
   if (video) { $('lVid').srcObject = C.local; $('lVid').hidden = false }
   return pc;
+}
+function failCall() {
+  if (!S.call) return;
+  toast(S.relay ? "Call couldn't connect. Check both internet connections and try again." : "Call couldn't connect — the two networks block each other. Turn on Ping's call relay (ping/SETUP.md, step 5).", 7000);
+  hangUp('ended');
 }
 function flushCands(callId) { const C = S.call; C.ready = true; for (const c of C.candQ) F.addDoc(F.collection(db, 'pingCalls', callId, 'cands'), c).catch(() => { }); C.candQ = [] }
 function listenCands(callId) {
@@ -802,7 +816,7 @@ async function startCall(video) {
   ac();
   S.call = { id: null, to, from: S.me, chat: c.id, video, role: 'caller', candQ: [], pendIce: [], ready: false };
   showCallUI(to, video, 'Calling…', false);
-  try { S.call.local = await getMedia(video) }
+  try { [S.call.local] = await Promise.all([getMedia(video), iceConfig()]) }
   catch { hideCallUI(); S.call = null; return toast(video ? 'Ping needs camera and microphone permission to call.' : 'Ping needs microphone permission to call.') }
   const ref = F.doc(F.collection(db, 'pingCalls')); S.call.id = ref.id;
   const pc = S.call.pc = makePC(ref.id, video);
@@ -817,7 +831,7 @@ async function startCall(video) {
     if (d.seenAt && !d.answer && !S.call.startAt) $('cStat').textContent = 'Ringing…';
     if (d.answer && !pc.currentRemoteDescription) {
       $('cStat').textContent = 'Connecting…';
-      S.call.connT = setTimeout(() => { if (S.call?.id === ref.id && !S.call.startAt) { toast("Couldn't connect the call. Try home Wi-Fi or phone data.", 6000); hangUp('ended') } }, 25000);
+      S.call.connT = setTimeout(() => { if (S.call?.id === ref.id && !S.call.startAt) { failCall() } }, 25000);
       await pc.setRemoteDescription(d.answer).catch(() => { });
       S.call.pendIce.forEach(x => pc.addIceCandidate(x).catch(() => { })); S.call.pendIce = [];
     }
@@ -846,7 +860,7 @@ $('cAccept').addEventListener('click', async () => {
   const C = S.call; if (!C || C.role !== 'callee') return;
   C.accepted = true; stopRing(); document.title = 'Ping';
   $('cIn').hidden = true; $('cOn').hidden = false; $('cStat').textContent = 'Connecting…';
-  try { C.local = await getMedia(C.video) }
+  try { [C.local] = await Promise.all([getMedia(C.video), iceConfig()]) }
   catch {
     if (C.video) { try { C.local = await getMedia(false); C.video = false; $('cCam').hidden = true; toast('Camera blocked — joined with voice only') } catch { } }
     if (!C.local) { toast('Ping needs microphone permission to answer.'); return hangUp('declined') }
@@ -855,13 +869,14 @@ $('cAccept').addEventListener('click', async () => {
   try {
     await pc.setRemoteDescription(C.offer);
     const ans = await pc.createAnswer(); await pc.setLocalDescription(ans);
-    C.connT = setTimeout(() => { if (S.call === C && !C.startAt) { toast("Couldn't connect the call. Try home Wi-Fi or phone data.", 6000); hangUp('ended') } }, 25000);
+    C.connT = setTimeout(() => { if (S.call === C && !C.startAt) { failCall() } }, 25000);
     await F.updateDoc(F.doc(db, 'pingCalls', C.id), { answer: { type: ans.type, sdp: ans.sdp }, status: 'accepted', at: Date.now() });
     listenCands(C.id);
     if (S.chats.some(c => c.id === C.chat)) openRoom(C.chat);
   } catch (e) { toast(errMsg(e, 'answer')); hangUp('ended') }
 });
 $('cDecline').addEventListener('click', () => hangUp('declined'));
+$('cSound').addEventListener('click', () => { $('rAud').play().then(() => $('cSound').hidden = true).catch(() => { }) });
 $('cEnd').addEventListener('click', () => hangUp('ended'));
 $('cMute').addEventListener('click', () => {
   const C = S.call; if (!C?.local) return;

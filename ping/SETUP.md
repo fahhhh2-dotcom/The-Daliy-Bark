@@ -44,3 +44,16 @@ Your phone can only get a pop-up when Ping is closed if a small server sends it.
 7. In Ping, go to **Settings** and turn on **Pop-up notifications**.
 
 **iPhone:** pop-ups only work after you add Ping to your home screen. In Safari, tap **Share → Add to Home Screen**, then open Ping from the home screen and turn on notifications.
+
+---
+
+## Step 5: Make calls connect on any network (Cloudflare relay)
+
+If a call rings but won't connect, the two devices can't reach each other directly. That's common on phone data and school or work Wi-Fi. A relay fixes it. Cloudflare's relay is free for normal use.
+
+1. In the Cloudflare dashboard, open **Realtime** in the left menu (it might be called **Calls**). Then go to **TURN Server → Create**. Name it `ping` and click **Create**.
+2. Cloudflare shows a **Turn Token ID** and an **API Token**. Copy both now; the API token is only shown once.
+3. On GitHub, open this repo and go to **Settings → Secrets and variables → Actions → New repository secret**. Add:
+   - `CLOUDFLARE_TURN_KEY_ID`: the Turn Token ID
+   - `CLOUDFLARE_TURN_KEY_TOKEN`: the API Token
+4. Go to **Actions → Deploy SkyCast alert server → Run workflow**, or ask Claude to run it.

@@ -80,7 +80,7 @@ export default {
   async fetch(req, env) {
     if (req.method === "OPTIONS") return cors(new Response(null, { status: 204 }), req);
     const path = new URL(req.url).pathname;
-    if (!["/vapid", "/subscribe", "/unsubscribe", "/test", "/health", "/email/subscribe", "/email/confirm", "/email/unsubscribe", "/ping/subscribe", "/ping/unsubscribe", "/ping/ring", "/ping/msg"].includes(path)) return cors(new Response("SkyCast alert server", { status: 200 }), req);
+    if (!["/vapid", "/subscribe", "/unsubscribe", "/test", "/health", "/email/subscribe", "/email/confirm", "/email/unsubscribe", "/ping/subscribe", "/ping/unsubscribe", "/ping/ring", "/ping/msg", "/ping/turn"].includes(path)) return cors(new Response("SkyCast alert server", { status: 200 }), req);
     const hub = env.HUB.get(env.HUB.idFromName("main"));
     return cors(await hub.fetch(req), req);
   },
@@ -197,6 +197,17 @@ export class Hub extends DurableObject {
       // keep each person's 6 newest devices
       this.sql.exec("DELETE FROM ping_subs WHERE uid = ? AND id NOT IN (SELECT id FROM ping_subs WHERE uid = ? ORDER BY created DESC LIMIT 6)", uid, uid);
       return json({ ok: true });
+    }
+    // relay servers for calls (Cloudflare TURN), so calls connect even on phone data and strict Wi-Fi
+    if (path === "/ping/turn") {
+      const id = this.env.TURN_KEY_ID, tok = this.env.TURN_KEY_TOKEN;
+      if (!id || !tok) return json({ iceServers: [], relay: false });
+      try {
+        const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${id}/credentials/generate-ice-servers`, { method: "POST", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" }, body: JSON.stringify({ ttl: 86400 }) });
+        if (!r.ok) return json({ iceServers: [], relay: false, status: r.status });
+        const d = await r.json(), list = Array.isArray(d.iceServers) ? d.iceServers : d.iceServers ? [d.iceServers] : [];
+        return json({ iceServers: list, relay: true });
+      } catch (e) { return json({ iceServers: [], relay: false }); }
     }
     if (path === "/ping/unsubscribe") {
       if (typeof b.endpoint === "string") this.sql.exec("DELETE FROM ping_subs WHERE id = ? AND uid = ?", await sha(b.endpoint), uid);
