@@ -334,6 +334,10 @@ main[data-wall] .tail::before,main[data-wall] .tail::after{display:none}
 .recents .av{width:34px;height:34px;font-size:17px}
 .recents small{display:block;color:var(--soft);font-size:12px}
 .recents .miss{color:var(--red);margin:0;font-size:inherit}
+.splash{position:fixed;inset:0;z-index:21;background:var(--blue);display:grid;place-items:center}
+.splash .logo{animation:float 2s ease-in-out infinite}
+.was-in .splash{display:none}
+.was-in #app[hidden]{display:grid!important}
 .toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));translate:-50% 0;background:#000d;color:#fff;padding:10px 16px;border-radius:12px;font-size:15px;z-index:30;max-width:90vw;text-align:center}
 
 /* calls */
@@ -369,7 +373,9 @@ main[data-wall] .tail::before,main[data-wall] .tail::after{display:none}
 </head>
 <body>
 
-<div class="signin" id="signin">
+<div class="splash" id="splash" aria-label="Loading Ping"><div class="logo"><svg viewBox="0 0 64 64"><path d="M32 10C18 10 7 19 7 31c0 7 4 13 10 17l-3 9 10-5c2.6.6 5.3 1 8 1 14 0 25-9 25-22S46 10 32 10z" fill="#0a84ff"/></svg></div></div>
+<script>try{if(localStorage.getItem('ping-signedin')==='1')document.documentElement.classList.add('was-in')}catch(e){}</script>
+<div class="signin" id="signin" hidden>
   <div>
     <div class="logo"><svg viewBox="0 0 64 64"><path d="M32 10C18 10 7 19 7 31c0 7 4 13 10 17l-3 9 10-5c2.6.6 5.3 1 8 1 14 0 25-9 25-22S46 10 32 10z" fill="#0a84ff"/></svg></div>
     <h1>Ping</h1>
@@ -592,6 +598,6 @@ main[data-wall] .tail::before,main[data-wall] .tail::after{display:none}
 </div>
 
 <div class="toast" id="toast" hidden></div>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=20261226"></script>
 </body>
 </html>

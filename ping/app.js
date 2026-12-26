@@ -150,7 +150,8 @@ async function boot() {
   A.onAuthStateChanged(auth, u => u ? start(u) : showSignin());
 }
 function showSignin(err) {
-  stopAll(); $('app').hidden = true; $('signin').hidden = false;
+  stopAll(); $('splash').hidden = true; document.documentElement.classList.remove('was-in'); try { localStorage.removeItem('ping-signedin') } catch { }
+  $('app').hidden = true; $('signin').hidden = false;
   $('siErr').hidden = !err; $('siErr').textContent = err || '';
 }
 $('gSign').addEventListener('click', async () => {
@@ -168,7 +169,8 @@ function stopAll() { for (const u of S.unsubs) try { u() } catch { } S.unsubs = 
 async function start(u) {
   stopAll();
   S.me = u.uid; S.email = u.email || ''; S.gName = u.displayName || '';
-  $('signin').hidden = true; $('app').hidden = false;
+  $('signin').hidden = true; $('splash').hidden = true; $('app').hidden = false;
+  try { localStorage.setItem('ping-signedin', '1') } catch { }
   drawMe(); drawRooms(); drawMsgs();
   const { collection, query, where, limit, onSnapshot, doc, getDoc } = F;
   // everyone's public profile (names, pictures, scrambled email/phone for lookup)
@@ -823,7 +825,7 @@ function makePC(callId, video) {
     const s = pc.connectionState;
     if (s === 'connected' && !C.startAt) { C.startAt = Date.now(); stopRing(); tick(); $('callUI').classList.remove('ringing') }
     if (s === 'connected') { boostVideo(pc); showQuality(C) }
-    if (s === 'disconnected' && C.startAt) $('cStat').textContent = 'Reconnecting…';
+    if (s === 'disconnected' && C.startAt) { $('cStat').textContent = 'Reconnecting…'; clearTimeout(C.dropT); C.dropT = setTimeout(() => { if (S.call === C && pc.connectionState !== 'connected' && !C.relay) startRelay() }, 6000) }
     if (s === 'connected' && C.startAt) tick();
     if (s === 'failed') startRelay()
   };
@@ -892,7 +894,7 @@ async function startRelay() {
 }
 async function relayLive(C) {
   if (C.relay.live) return; C.relay.live = true; clearTimeout(C.relay.giveUp);
-  C.startAt = Date.now(); stopRing(); tick(); $('callUI').classList.remove('ringing');
+  C.startAt ||= Date.now(); stopRing(); tick(); $('callUI').classList.remove('ringing');
   try {
     const ctx = C.relay.ctx = new (window.AudioContext || window.webkitAudioContext)();
     if (ctx.state === 'suspended') ctx.resume().catch(() => { $('cSound').hidden = false });
@@ -1061,7 +1063,7 @@ async function startCall(video) {
     if (d.status === 'declined') { toast(name(to) + ' is busy'); finish(true) }
     if (d.status === 'ended') finish(false);
   }, () => { });
-  setTimeout(() => { if (S.call?.id === ref.id && !S.call.startAt && $('cStat').textContent === 'Calling…') $('cStat').textContent = 'Calling… (' + name(to) + ' needs Ping open)' }, 8000);
+  setTimeout(() => { if (S.call?.id === ref.id && !S.call.startAt && $('cStat').textContent === 'Calling…') { const seen = S.users[to]?.seen || 0; $('cStat').textContent = Date.now() - seen < 150000 ? 'Calling…' : `Calling… ${name(to)} isn't in Ping right now — it'll pop up if they turned on notifications` } }, 6000);
   S.call.noAns = setTimeout(() => { if (S.call?.id === ref.id && !S.call.startAt) { F.updateDoc(ref, { status: 'missed' }).catch(() => { }); toast('No answer'); finish(true) } }, 45000);
 }
 function incoming(id, d) {
@@ -1076,6 +1078,7 @@ function incoming(id, d) {
   S.call.unsubDoc = F.onSnapshot(F.doc(db, 'pingCalls', id), snap => {
     const x = snap.data(); if (!x || S.call?.id !== id) return;
     if (x.relay && S.call.accepted && !S.call.relay) startRelay();
+    if (x.status === 'accepted' && !S.call.accepted) { toast('Answered on another device'); return cleanupCall() }
     if (x.status === 'ended' || x.status === 'missed') { if (!S.call.startAt && !S.call.accepted) toast('Missed call from ' + name(d.from)); cleanupCall() }
   }, () => { });
   S.call.giveUp = setTimeout(() => { if (S.call?.id === id && !S.call.accepted) cleanupCall() }, 46000);
@@ -1139,7 +1142,7 @@ function cleanupCall() {
   if (C.role === 'callee' && !C.recentDone) { C.recentDone = true; addRecent(C, !C.startAt) }
   if (C.sharing) { try { C.sharing.stop() } catch { } }
   $('fxPick').hidden = true;
-  stopRing(); clearInterval(S.tickT); clearInterval(C.qT); clearTimeout(C.noAns); clearTimeout(C.giveUp); clearTimeout(C.connT);
+  stopRing(); clearInterval(S.tickT); clearInterval(C.qT); clearTimeout(C.noAns); clearTimeout(C.dropT); clearTimeout(C.giveUp); clearTimeout(C.connT);
   try { C.unsubDoc?.() } catch { } try { C.unsubC?.() } catch { }
   try { C.pc?.close() } catch { }
   stopRelay(C);
@@ -1233,7 +1236,7 @@ showInstall();
 /* ---------- pop-ups when Ping is closed (Web Push through the push server) ---------- */
 async function pushUrl() {
   if (S.pushUrl !== undefined) return S.pushUrl;
-  try { S.pushUrl = ((await (await fetch('../weather/push.json', { cache: 'no-store' })).json()).url || '').replace(/\/$/, '') } catch { S.pushUrl = '' }
+  try { S.pushUrl = ((await (await fetch('../weather/push.json', { cache: 'no-store' })).json()).url || '').replace(/\/$/, '') } catch { return '' }
   return S.pushUrl;
 }
 async function pingServer(path, body) {
