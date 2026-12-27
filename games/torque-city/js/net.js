@@ -1,16 +1,18 @@
 // Playing together. Everyone who has the page open shares the city: each page sends its own car about twenty times a second
 // and replays everybody else a moment late, so they move smoothly. Whatever arrives is checked before it is used.
 import * as THREE from 'three';
-import { save, store, $ } from './ui.js?v=1798392638';
-import { SPECS } from './cars.js?v=1798392638';
-import { PALETTE } from './traffic.js?v=1798392638';
-import { enter, newCode, cleanCode } from './link.js?v=1798392638';
+import { save, store, $ } from './ui.js?v=1798392854';
+import { SPECS } from './cars.js?v=1798392854';
+import { PALETTE } from './traffic.js?v=1798392854';
+import { enter, newCode, cleanCode } from './link.js?v=1798392854';
 const { sin, cos, min, max, abs, hypot, floor, round, PI } = Math, clamp = (v, a, b) => v < a ? a : v > b ? b : v, wrap = (a) => { while (a > PI) a -= 2 * PI; while (a < -PI) a += 2 * PI; return a; };
 const CARS = ['gt', 'super', 'muscle', 'truck', 'bike'], CITY = ['sedan', 'hatch', 'suv', 'van', 'bus'], num = (v, a, b, d = 0) => typeof v === 'number' && isFinite(v) ? clamp(v, a, b) : d;
 const FIRST = ['Lucky', 'Turbo', 'Rapid', 'Copper', 'Midnight', 'Silver', 'Sunny', 'Electric', 'Sly', 'Dusty', 'Royal', 'Wild'], LAST = ['Fox', 'Otter', 'Lynx', 'Heron', 'Moose', 'Gecko', 'Badger', 'Raven', 'Tiger', 'Panda', 'Koala', 'Bison'], pick = (a) => a[floor(Math.random() * a.length)];
 export const cleanName = (s) => String(s ?? '').replace(/[^\p{L}\p{N} _.'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 14);
 const rgb = (h) => { const c = new THREE.Color(/^[0-9a-f]{6}$/i.test(h) ? '#' + h : '#888888'); return [c.r, c.g, c.b]; };
 
+/** A paint color that can be read on a dark sign. */
+export const bright = (h) => { if (!/^[0-9a-f]{6}$/i.test(h)) return '#ffffff'; const c = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)), l = (c[0] * .3 + c[1] * .59 + c[2] * .11) / 255, k = l < .45 ? (.45 - l) / (1 - l) : 0; return `rgb(${c.map(v => round(v + (255 - v) * k)).join()})`; };
 /** One car that is driven somewhere else. */
 class Ghost {
   constructor(info) { this.info = info; this.q = []; this.off = null; this.jit = .05; this.seen = -99; this.b = { type: 'gt', x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, r: 0, pitch: 0, roll: 0, steer: 0, spin: 0, speed: 0, lamp: [0, 0, 0, 0], col: [.5, .5, .5], hit: 0 }; this.as('gt'); }
@@ -97,7 +99,8 @@ export class Net {
 
   // ---------------------------------------------------------------- names over cars
   labels(cam, w, h) {
-    const box = $('tags'), seen = new Set(), v = this.v ||= new THREE.Vector3(); for (const o of this.driving) { const b = o.car.b, d = hypot(b.x - cam.position.x, b.z - cam.position.z); if (d > 420) continue; v.set(b.x, b.y + (b.type === 'truck' ? 2.7 : 2.0), b.z).project(cam); if (v.z > 1 || abs(v.x) > 1.05 || abs(v.y) > 1.05) continue; seen.add(o.id); let t = this.tags.get(o.id); if (!t) { t = document.createElement('div'); const n = document.createElement('b'), m = document.createElement('span'); t.append(n, m); box.append(t); this.tags.set(o.id, t); } if (t.firstChild.textContent !== o.name) t.firstChild.textContent = o.name; const far = d > 60 ? round(d) + ' m' : ''; if (t.lastChild.textContent !== far) t.lastChild.textContent = far; const c = '#' + (/^[0-9a-f]{6}$/i.test(o.hex) ? o.hex : 'ffffff'); if (t.dataset.c !== c) { t.dataset.c = c; t.style.setProperty('--c', c); } t.style.transform = `translate(-50%,-100%) translate(${((v.x * .5 + .5) * w).toFixed(1)}px,${((.5 - v.y * .5) * h).toFixed(1)}px) scale(${clamp(26 / max(d, 1), .62, 1).toFixed(2)})`; }
+    const box = $('tags'), seen = new Set(), v = this.v ||= new THREE.Vector3(); for (const o of this.driving) { const b = o.car.b, d = hypot(b.x - cam.position.x, b.z - cam.position.z); v.set(b.x, b.y + (b.type === 'truck' ? 2.7 : 2.0), b.z).project(cam); let out = v.z > 1 || abs(v.x) > 1 || abs(v.y) > 1, turn = 0; if (out || d > 420) { if (this.g.scr !== 'drive' || this.g.mode === 'race' || (out && d < 22)) continue; if (out) { if (v.z > 1) { v.x = -v.x; v.y = -1; } const k = max(abs(v.x) / .88, abs(v.y) / .72); if (k > 1) { v.x /= k; v.y /= k; } turn = Math.atan2(v.x * w, v.y * h); } }      // out of view: the name waits at the edge and points to them
+      seen.add(o.id); let t = this.tags.get(o.id); if (!t) { t = document.createElement('div'); const n = document.createElement('b'), m = document.createElement('span'); t.append(n, m); box.append(t); this.tags.set(o.id, t); } if (t.firstChild.textContent !== o.name) t.firstChild.textContent = o.name; t.classList.toggle('edge', out); if (out) t.style.setProperty('--a', turn.toFixed(2) + 'rad'); const far = d < 60 ? '' : save.units === 'mph' ? d > 322 ? (d / 1609.34).toFixed(1) + ' mi' : round(d * 1.09361 / 10) * 10 + ' yd' : d > 950 ? (d / 1000).toFixed(1) + ' km' : round(d / 10) * 10 + ' m'; if (t.lastChild.textContent !== far) t.lastChild.textContent = far; const c = bright(o.hex); if (t.dataset.c !== c) { t.dataset.c = c; t.style.setProperty('--c', c); } t.style.transform = `translate(-50%,${out ? -50 : -100}%) translate(${((v.x * .5 + .5) * w).toFixed(1)}px,${((.5 - v.y * .5) * h).toFixed(1)}px) scale(${out ? .92 : clamp(26 / max(d, 1), .72, 1).toFixed(2)})`; }
     for (const [id, t] of this.tags) if (!seen.has(id)) { t.remove(); this.tags.delete(id); }
   }
   tick(dt) { if (!this.on) return; const now = this.now(); this.read(now, dt); this.lobby(dt); this.send(now); }

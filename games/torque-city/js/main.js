@@ -1,22 +1,22 @@
 // Torque City: boot, game loop, cameras, modes and menus.
 import * as THREE from 'three';
-import { U, LAYER, lit } from './gfx.js?v=1798392638';
-import { Stage, TIMES, QUALITY, guess } from './stage.js?v=1798392638';
-import { S } from './materials.js?v=1798392638';
-import { World, Loader, gather, mergeParts } from './world.js?v=1798392638';
-import { SPECS, HeroCar, Fleet, loadCar } from './cars.js?v=1798392638';
-import { Vehicle, carVsCar, clamp, lerp, sm, wrap } from './vehicle.js?v=1798392638';
-import { Roads, Traffic, Racer, Path } from './traffic.js?v=1798392638';
-import { FX } from './fx.js?v=1798392638';
-import { Net, cleanName } from './net.js?v=1798392638';
-import { cleanCode } from './link.js?v=1798392638';
-import { Rivals, LOOPS, PARTS, cash, earn, fitted, price, buy, tuned } from './rivals.js?v=1798392638';
-import { Sound } from './audio.js?v=1798392638';
-import { Damage } from './damage.js?v=1798392638';
-import { Airbags } from './airbag.js?v=1798392638';
-import { BigMap } from './bigmap.js?v=1798392638';
-import { Jobs, STORY, PLACES } from './missions.js?v=1798392638';
-import { $, save, store, seg, Input, KEYS, PADKEYS, Dash, MiniMap, clock, nth, fullscreen } from './ui.js?v=1798392638';
+import { U, LAYER, lit } from './gfx.js?v=1798392854';
+import { Stage, TIMES, QUALITY, guess } from './stage.js?v=1798392854';
+import { S } from './materials.js?v=1798392854';
+import { World, Loader, gather, mergeParts } from './world.js?v=1798392854';
+import { SPECS, HeroCar, Fleet, loadCar } from './cars.js?v=1798392854';
+import { Vehicle, carVsCar, clamp, lerp, sm, wrap } from './vehicle.js?v=1798392854';
+import { Roads, Traffic, Racer, Path } from './traffic.js?v=1798392854';
+import { FX } from './fx.js?v=1798392854';
+import { Net, cleanName, bright } from './net.js?v=1798392854';
+import { cleanCode } from './link.js?v=1798392854';
+import { Rivals, LOOPS, PARTS, cash, earn, fitted, price, buy, tuned } from './rivals.js?v=1798392854';
+import { Sound } from './audio.js?v=1798392854';
+import { Damage } from './damage.js?v=1798392854';
+import { Airbags } from './airbag.js?v=1798392854';
+import { BigMap } from './bigmap.js?v=1798392854';
+import { Jobs, STORY, PLACES } from './missions.js?v=1798392854';
+import { $, save, store, seg, Input, KEYS, PADKEYS, Dash, MiniMap, clock, nth, fullscreen } from './ui.js?v=1798392854';
 
 const V3 = THREE.Vector3, { sin, cos, abs, min, max, hypot, atan2, PI } = Math, body = document.body;
 const TOTAL = 22430000;       // bytes of models and textures, for an honest loading bar
@@ -107,11 +107,20 @@ class Game {
   party(code) { const n = this.net, c = cleanCode(code); this.short = ''; if (code && c.length < 4) { this.short = 'Room codes have 5 letters and numbers.'; return this.who(true); } if (n.on && (!c || c === n.room.code)) return this.free(); this.owner = !c; this.wantDrive = performance.now(); n.code(c); this.who(true); }
   /** Room code and who is around, in the corner while driving. */
   corner() {
-    const n = this.net, room = n.web && n.on, L = n.others.map(o => { const b = o.car.b, d = o.m === 1 && o.car.live ? hypot(b.x - this.P.x, b.z - this.P.z) : -1; return [o.name, /^[0-9a-f]{6}$/i.test(o.hex) ? o.hex : 'ffffff', d < 0 ? (o.m === 2 ? 'racing' : 'in the menu') : d < 25 ? '' : save.units === 'mph' && d > 160 ? (d / 1609.34).toFixed(1) + ' mi' : save.units === 'mph' ? Math.round(d * 1.09361 / 10) * 10 + ' yd' : Math.round(d / 10) * 10 + ' m']; }), k = JSON.stringify([room && n.room.code, L]); if (k === this.cornerK) return; this.cornerK = k;
-    $('party').hidden = !room && !L.length; $('pt-room').hidden = !room; if (room) $('pt-code').textContent = n.room.code; $('pt-list').replaceChildren(...(L.length ? L.map(([a, c, t]) => { const d = document.createElement('div'), i = document.createElement('i'), s = document.createElement('span'); i.style.background = '#' + c; s.textContent = t; d.append(i, a, s); return d; }) : [Object.assign(document.createElement('span'), { textContent: 'Send the link to a friend' })]));
+    const n = this.net, room = n.web && n.on, L = n.others.map(o => { const b = o.car.b, d = o.m === 1 && o.car.live ? hypot(b.x - this.P.x, b.z - this.P.z) : -1; return [o.name, bright(o.hex), d < 0 ? (o.m === 2 ? 'racing' : 'in the menu') : d < 25 ? '' : save.units === 'mph' && d > 160 ? (d / 1609.34).toFixed(1) + ' mi' : save.units === 'mph' ? Math.round(d * 1.09361 / 10) * 10 + ' yd' : Math.round(d / 10) * 10 + ' m', d > 40 && this.mode === 'free' ? o.id : 0]; }), k = JSON.stringify([room && n.room.code, L]); if (k === this.cornerK) return; this.cornerK = k;
+    $('party').hidden = !room && !L.length; $('pt-room').hidden = !room; if (room) $('pt-code').textContent = n.room.code; $('pt-list').replaceChildren(...(L.length ? L.map(([a, c, t, id], j) => { const d = document.createElement('div'), i = document.createElement('i'), s = document.createElement('span'); i.style.background = c; s.textContent = t; d.append(i, a, s); if (id) { const g = document.createElement('button'); g.type = 'button'; g.textContent = !this.input.padOn && !this.input.touch && L.findIndex(q => q[3]) === j ? 'Go to them (G)' : 'Go to them'; g.onclick = () => { const o = n.all.get(id); g.blur(); if (o) this.toMate(o); }; d.append(g); } return d; }) : [Object.assign(document.createElement('span'), { textContent: 'Send the link to a friend' })]));
+  }
+  /** Jump to a friend: the next one each time you press it. */
+  toMate(o) {
+    const L = this.net.driving.filter(q => q.m === 1); if (!o) { if (!L.length) { if (this.net.on) this.dash.points('Nobody else is driving yet', this.net.web ? 'Room ' + this.net.room.code : '', 2.4); return; } o = L[(this.mi = ((this.mi ?? -1) + 1) % L.length)]; } if (this.mode !== 'free') { this.dash.points('Finish the mission first', 'or leave it in the pause menu', 2.4); return; } if (this.jobs.hot) { this.dash.points('Lose the police first', '', 2); return; }
+    if (this.beside(o)) { this.mark = null; this.jobs.path = null; this.P.vx = this.P.vz = 0; this.sound.gate(); this.dash.points('Here is ' + o.name, '', 1.8); }
   }
   /** Bring the car in behind a friend. */
-  beside(o) { const b = o.car.b; for (let i = 0; i < 7; i++) { const d = 14 + i * 9, q = this.roads.nearest(b.x - sin(b.yaw) * d, b.z - cos(b.yaw) * d, b.yaw); if (hypot(q.x - b.x, q.z - b.z) < 9 || this.net.driving.some(k => hypot(k.car.b.x - q.x, k.car.b.z - q.z) < 6)) continue; this.P.reset(q.x, q.z, q.yaw); this.camSnap = true; this.st.post.first = true; this.tr.clear(); this.tr.fresh = true; return true; } return false; }
+  beside(o) {
+    const b = o.car.b; let best = null, bs = -1e9; for (const r of [15, 22, 30, 42]) for (let i = 0; i < 12; i++) {      // on a road nearby, with the friend in front of you
+      const a = b.yaw + PI + i * PI / 6, x = b.x + sin(a) * r, z = b.z + cos(a) * r, q = this.roads.nearest(x, z, a + PI), dx = b.x - q.x, dz = b.z - q.z, d = hypot(dx, dz); if (d < 9 || d > 60 || this.net.driving.some(k => hypot(k.car.b.x - q.x, k.car.b.z - q.z) < 6)) continue; const s = (dx * sin(q.yaw) + dz * cos(q.yaw)) / d * 40 + cos(q.yaw - b.yaw) * 8 - d * .5; if (s > bs) { bs = s; best = q; } }
+    const q = best || this.roads.nearest(b.x, b.z); this.P.reset(q.x, q.z, q.yaw); this.camSnap = true; this.st.post.first = true; this.tr.clear(); this.tr.fresh = true; return true;
+  }
   /** Start collecting people for a race while driving around. */
   gather() { this.net.invite(); this.free(); }
   updateNames() { $('m-car').textContent = SPECS[save.car].name + (save.cash ? ', ' + cash(save.cash) : ''); const n = this.jobs.next, k = min(STORY.length, save.story || 0); $('m-st').textContent = k >= STORY.length ? 'King of Torque City' : `Mission ${k + 1}: ${n.n}`; $('m-me').firstChild.style.background = save.hue || '#ffffff'; $('m-me').lastChild.textContent = `${save.name}, level ${this.jobs.level().n}`; }
@@ -177,6 +186,7 @@ class Game {
     if (a === 'pad') { this.padInfo(); if (this.scr === 'drive') this.dash.points(this.input.ps5 ? 'PS5 controller ready' : this.input.ps ? 'PlayStation controller ready' : 'Controller ready', '', 2.2); else this.screen(this.scr); return; }
     if (a === 'prev' || a === 'next') { if (this.scr === 'garage') $(a === 'prev' ? 'g-prev' : 'g-next').click(); return; }
     if (a === 'map') { if (this.scr === 'drive' && !this.jobs.film) this.openMap(); else if (this.scr === 'bigmap') this.closeMap(); return; }
+    if (a === 'mate') { if (this.scr === 'drive') this.toMate(); return; }
     if (a === 'pause') { if (this.scr === 'bigmap') { this.closeMap(); return; } if (this.scr === 'drive') this.pause(); else if (this.scr === 'pause') this.resume(); else if (this.scr === 'settings') this.screen(this.back || 'menu'); else if (this.scr === 'result') $('e-menu').click(); else if (this.scr === 'online' && this.from === 'pause') this.screen('pause'); else if (this.scr === 'garage' || this.scr === 'race' || this.scr === 'online' || this.scr === 'pick' || this.scr === 'story' || (this.scr === 'profile' && save.profile)) { this.wantDrive = 0; this.mode = 'menu'; this.updateNames(); this.screen('menu'); } return; }
     if (a === 'music') { save.music = save.music > 0 ? 0 : 55; $('s-mus').value = save.music; this.sound.start(); this.sound.vol.music = .55; this.sound.playMusic(save.music > 0); store(); if (this.scr === 'drive') this.dash.points(save.music ? 'Music on' : 'Music off', '', 1.1); return; } if (this.scr !== 'drive') return;
     if (this.jobs.film && a !== 'use') return; if (a === 'cam') { save.cam = (save.cam + 1) % 4; store(); this.camSnap = true; this.dash.points(['Close behind', 'Further back', 'First person', 'Bonnet'][save.cam], '', 1.1); this.st.post.first = true; } if (a === 'reset') this.unstick(); if (a === 'use' && this.jobs.film) { this.jobs.skip(); return; } if (a === 'use' && this.asking) { const f = this.asking.go; this.ask(null); this.sound.blip(); f(); }
@@ -185,8 +195,8 @@ class Game {
   openMap(from) { this.big ||= new BigMap(this, PLACES); this.mapFrom = from || 'drive'; this.paused = true; this.sound.horn(false); this.screen('bigmap'); this.big.open(); }
   closeMap() { if (this.mapFrom === 'pause') { this.screen('pause'); return; } this.resume(); }
   /** A place to drive to, with the way drawn on the small map. */
-  setMark(p) { this.mark = p ? { n: p.n, x: p.x, z: p.z, cx: p.x, cz: p.z, up: 4 } : null; this.jobs.path = null; this.jobs.gt = 0; if (p) this.dash.points(p.n, 'Follow the red line', 2); }
-  travel(p) { const n = this.roads.nearest(p.x, p.z); this.wake && this.wake(); this.P.reset(n.x, n.z, n.yaw); this.tr.clear(); this.tr.fresh = true; this.camSnap = true; this.st.post.first = true; this.mark = null; this.mapFrom = 'drive'; this.resume(); this.dash.points(p.free ? 'Here you go' : p.n, '', 2); }
+  setMark(p) { this.mark = p && p.mate ? { n: p.n, up: 3, mate: p.mate, get x() { return p.x; }, get z() { return p.z; }, get cx() { return p.x; }, get cz() { return p.z; } } : p ? { n: p.n, x: p.x, z: p.z, cx: p.x, cz: p.z, up: 4 } : null; this.jobs.path = null; this.jobs.gt = 0; if (p) this.dash.points(p.n, 'Follow the red line', 2); }
+  travel(p) { if (p.mate) { this.mapFrom = 'drive'; this.resume(); return this.toMate(p.mate); } const n = this.roads.nearest(p.x, p.z); this.wake && this.wake(); this.P.reset(n.x, n.z, n.yaw); this.tr.clear(); this.tr.fresh = true; this.camSnap = true; this.st.post.first = true; this.mark = null; this.mapFrom = 'drive'; this.resume(); this.dash.points(p.free ? 'Here you go' : p.n, '', 2); }
   /** A small offer at the bottom of the screen: E, a tap or up on the pad accepts it. */
   ask(o) { if ((this.asking && o && this.asking.id === o.id && this.asking.sub === o.sub && this.asking.title === o.title) || (!o && !this.asking)) return; this.asking = o; $('ask').hidden = !o; $('ask-k').textContent = this.input.padOn ? this.input.names().x : 'E'; if (o) { $('ask-t').textContent = o.title; $('ask-s').textContent = o.sub; $('ask-l').textContent = o.label; } }
   /** Show the right buttons once a controller is in use. */
@@ -202,7 +212,7 @@ class Game {
   loop(t) {
     if (this.dead) return; requestAnimationFrame((n) => this.loop(n)); const real = min(.25, (t - this.last) / 1000); this.last = t; if (real <= 0) return; const dt = clamp(real, 1 / 240, 1 / 20); this.govern(real, dt); this.input.poll(dt); this.net.tick(dt); if ((this.wt = (this.wt || 0) + real) > .5) { this.wt = 0; this.who(); $('mute').hidden = this.sound.ok() || !(this.input.padOn || this.scr === 'drive') || t < 6000; if (this.scr === 'result' && this.meet && this.over) this.table(); }
     this.tune();
-    if (this.scr === 'pause' || this.scr === 'bigmap' || (this.scr === 'settings' && this.back === 'pause') || (this.scr === 'online' && this.from === 'pause')) { this.sound.frame({ rpm: 800, load: 0, speed: 0, slip: 0, rain: 0, nitro: false, on: false, surf: 0 }); if (!this.pd || t - this.pd > 250) { this.pd = t; this.st.draw(this.w, 1e-4, { blur: 0 }); } return; }
+    if (this.scr === 'pause' || this.scr === 'bigmap' || (this.scr === 'settings' && this.back === 'pause') || (this.scr === 'online' && this.from === 'pause')) { this.sound.frame({ rpm: 800, load: 0, speed: 0, slip: 0, rain: 0, nitro: false, on: false, surf: 0 }); if (!this.pd || t - this.pd > 250) { this.pd = t; if (this.scr === 'bigmap' && this.net.driving.length) this.big.live(); this.st.draw(this.w, 1e-4, { blur: 0 }); } return; }
     if (this.st.cycle && this.st.frame % 12 === 0) { this.fx.setTime(this.st.time); this.dash.put('clock', this.st.time.clock); }
     if (this.mode === 'menu' || this.mode === 'garage') this.updateMenu(dt); else this.updateDrive(dt); this.st.draw(this.w, dt, this.look2); this.fx.after();
   }
