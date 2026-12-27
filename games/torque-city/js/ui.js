@@ -3,9 +3,9 @@ export const $ = (id) => document.getElementById(id);
 const KEY = 'torque-city-1';
 
 // ---------------------------------------------------------------- choices kept in this browser
-export const save = { v: 1, car: 'gt', time: 'cycle', looks: {}, units: 'mph', quality: 'auto', vol: 80, music: 0, fps: false, best: {}, cash: 0, parts: {}, won: {}, laps: 2, route: 'park', cam: 0, help: true, mouse: false, quick: 1, rumble: true };
+export const save = { v: 1, car: 'gt', time: 'cycle', looks: {}, units: 'mph', quality: 'auto', vol: 80, music: 55, fps: false, best: {}, cash: 0, parts: {}, won: {}, laps: 2, route: 'park', cam: 0, help: true, mouse: false, quick: 1, rumble: true };
 try { Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* private window: start fresh */ }
-if (save.v < 2) { save.v = 2; save.time = 'cycle'; }      // the moving day arrived in the second version
+if (save.v < 2) { save.v = 2; save.time = 'cycle'; } if (save.v < 3) { save.v = 3; if (!save.music) save.music = 55; }      // the moving day arrived in the second version
 export const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* nothing to do */ } };
 
 /** Row of toggle buttons. */

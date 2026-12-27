@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#0d0e10">
 <link rel="icon" href="../icon-192.png"><link rel="apple-touch-icon" href="../icon-180.png">
 <meta property="og:title" content="Torque City"><meta property="og:description" content="Race, drift and explore a realistic 3D city: story missions, police chases, rivals, and free drive with friends."><meta property="og:type" content="website"><meta property="og:image" content="https://thedailybark.dog/games/torque-city/cover.jpg"><meta name="twitter:card" content="summary_large_image">
-<script>window.ARCADE_NO_BACK = true; window.TQV = "f8fe59de"; window.TQB = "1798386789";</script>
+<script>window.ARCADE_NO_BACK = true; window.TQV = "d6051fe1"; window.TQB = "1798388092";</script>
 <script src="../account.js"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -36,6 +36,45 @@ body[data-screen=load] #load,body[data-screen=pick] #pick,body[data-screen=story
 <canvas id="view" aria-label="Game view"></canvas>
 
 <style>
+#owl{position:fixed;inset:0;z-index:30;background:#000;display:grid;place-items:center;transition:opacity .5s;cursor:pointer}
+#owl>*{grid-area:1/1}
+#owl video{width:100%;height:100%;object-fit:contain;opacity:0}
+#owl[data-s=play] video{opacity:1}
+#owl[data-s=off]{opacity:0;pointer-events:none}
+#owl .dark{display:none;grid-template-columns:auto auto;gap:44px 54px;justify-items:center;justify-content:center}
+#owl[data-s=wait] .dark{display:grid}
+#owl .dark i{width:clamp(74px,9vw,120px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at calc(50% + var(--x,0%)) calc(50% + var(--y,0%)),#050302 0 21%,#ffb01c 24%,#ff7a00 38%,#8a2c00 50%,#1a0700 58%,transparent 62%);box-shadow:0 0 90px 12px rgba(255,120,10,.30);animation:owlblink 4.4s infinite}
+#owl .dark p{grid-column:1/3;font:600 clamp(20px,2.4vw,28px)/1.2 "Barlow Condensed","Arial Narrow",sans-serif;color:#cfc7ba;animation:owlpulse 2.2s infinite}
+#owl .skip{align-self:end;justify-self:end;margin:0 calc(28px + var(--sr)) calc(22px + var(--sb)) 0;color:#8b8d90;font-size:17px;opacity:0}
+#owl[data-s=play] .skip{opacity:1;transition:opacity .6s 1.4s}
+@keyframes owlblink{0%,91%,97%,100%{transform:none}94%{transform:scaleY(.04)}}
+@keyframes owlpulse{50%{opacity:.45}}
+.by{display:flex;align-items:center;gap:8px;font-weight:600;font-size:17px;color:var(--dim)}
+.by::before{content:"";width:22px;height:10px;background:radial-gradient(circle at 5px 5px,#111 0 1.6px,#ffab1f 2px 4.4px,transparent 5px),radial-gradient(circle at 17px 5px,#111 0 1.6px,#ffab1f 2px 4.4px,transparent 5px)}
+</style>
+<section id="owl" data-s="try" aria-label="Night Owl Productions">
+  <video playsinline preload="auto" disablepictureinpicture><source src="assets/owl.webm" type="video/webm"><source src="assets/owl.mp4" type="video/mp4"></video>
+  <div class="dark"><i></i><i></i><p>Press any key</p></div>
+  <p class="skip">Any key to skip</p>
+</section>
+<script>
+// The studio clip. It plays while the game downloads. Browsers keep pages silent until the first press, so then the owl waits in the dark.
+(() => {
+  const el = document.getElementById('owl'), v = el.querySelector('video'), eyes = el.querySelectorAll('i'), touch = matchMedia('(pointer:coarse)').matches; let ok, t0 = 0, held = true;
+  window.owlShow = new Promise((r) => { ok = r; }); const st = (s) => { el.dataset.s = window.owlState = s; };
+  if (touch) { el.querySelector('.dark p').textContent = 'Tap to start'; el.querySelector('.skip').textContent = 'Tap to skip'; }
+  const end = () => { if (el.dataset.s === 'off') return; st('off'); v.pause(); removeEventListener('keydown', press, true); ok(); setTimeout(() => el.remove(), 600); };
+  const on = () => { st('play'); t0 = performance.now(); window.owlHeard = !v.muted; setTimeout(end, 11000); };
+  const play = (hand) => { const p = v.play(); if (p) p.then(on, (e) => { if (e.name === 'NotAllowedError' && !hand) st('wait'); else if (e.name === 'NotAllowedError' && !v.muted) { v.muted = true; play(true); } else end(); }); else on(); };
+  const press = (e) => { if (el.dataset.s === 'off') return; if (e && e.type === 'keydown') { if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return; e.preventDefault(); } if (e) e.stopPropagation(); if (el.dataset.s === 'wait') play(true); else if (el.dataset.s === 'play' && performance.now() - t0 > 350) end(); };
+  addEventListener('keydown', press, true); el.addEventListener('pointerdown', press); v.addEventListener('ended', end);
+  el.addEventListener('pointermove', (e) => { for (const i of eyes) { const r = i.getBoundingClientRect(), x = e.clientX - r.x - r.width / 2, y = e.clientY - r.y - r.height / 2, k = 13 / Math.max(120, Math.hypot(x, y)); i.style.setProperty('--x', (x * k).toFixed(1) + '%'); i.style.setProperty('--y', (y * k).toFixed(1) + '%'); } });
+  const pad = () => { if (el.dataset.s === 'off') return; const d = [...(navigator.getGamepads ? navigator.getGamepads() : [])].some((p) => p && p.buttons.some((b) => b.pressed)); if (d && !held) press(); held = d; requestAnimationFrame(pad); }; pad();
+  if (navigator.webdriver && !/owl/.test(location.hash)) return end(); play(); setTimeout(() => { if (el.dataset.s === 'try') end(); }, 6000);
+})();
+</script>
+
+<style>
 #load{flex-direction:column;justify-content:flex-end;gap:14px;background:linear-gradient(180deg,#24201f 0,#6d3a26 46%,#d9793b 60%,#17171a 60.2%,#0d0e10 100%);z-index:9}
 #load h1,.logo{font:italic 800 clamp(58px,11vw,150px)/.82 "Barlow Condensed","Arial Narrow",sans-serif;letter-spacing:-.01em}
 #load .bar{height:6px;background:rgba(255,255,255,.2);max-width:560px}
@@ -45,6 +84,7 @@ body[data-screen=load] #load,body[data-screen=pick] #pick,body[data-screen=story
 </style>
 <section class="screen" id="load">
   <svg class="skyline" viewBox="0 0 1200 220" preserveAspectRatio="none" aria-hidden="true"><path fill="#17171a" d="M0 220V150h60v-30h44v50h30V96h58v44h22V70h16V50h10v20h18v100h26v-62h66v30h20V60l24-22 24 22v90h22V104h50v26h20V30h8V8h6v22h10v140h30V88h60v40h18V66h70v74h22v-44h54v34h26V52h12V34h8v18h22v98h24v-46h70v30h22V84h52v60h24v-28h64v54h40V120h46v100z"/></svg>
+  <p class="by">Night Owl Productions</p>
   <h1>Torque City</h1>
   <div class="bar"><i id="bar"></i></div>
   <p id="loadmsg">Loading the city</p>
@@ -323,6 +363,6 @@ body.touch #clock{left:calc(14px + var(--sl));width:112px;bottom:auto;top:calc(1
 </div>
 
 <script type="importmap">{"imports":{"three":"./js/lib/three.module.min.js","three/addons/":"./js/lib/"}}</script>
-<script type="module" src="js/main.js?v=1798386789"></script>
+<script type="module" src="js/main.js?v=1798388092"></script>
 </body>
 </html>

@@ -1,8 +1,8 @@
 // Car models: turns the Blender files into fast geometry, the player's detailed car, and batched traffic.
 import * as THREE from 'three';
-import { U, LAYER, lit } from './gfx.js?v=1798386789';
-import { paint, trim, carGlass } from './materials.js?v=1798386789';
-import { gather, mergeParts, DEPTH } from './world.js?v=1798386789';
+import { U, LAYER, lit } from './gfx.js?v=1798388092';
+import { paint, trim, carGlass } from './materials.js?v=1798388092';
+import { gather, mergeParts, DEPTH } from './world.js?v=1798388092';
 
 export const SPECS = {
   gt: { name: 'Vesper GT', kind: 'Grand tourer', blurb: 'Balanced and quick. Easy to place in a corner.', top: 80, power: 21.5, grip: 1.86, drift: .95, brake: 12.5, mass: 1500, color: '#a30f14', engine: { cyl: 8, idle: 850, red: 7400, tone: .9, rough: .35 }, bars: [.78, .80, .82, .72] },
