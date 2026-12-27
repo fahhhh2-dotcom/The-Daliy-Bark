@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#0d0e10">
 <link rel="icon" href="../icon-192.png"><link rel="apple-touch-icon" href="../icon-180.png">
 <meta property="og:title" content="Torque City"><meta property="og:description" content="Race, drift and explore a realistic 3D city: story missions, police chases, rivals, and free drive with friends."><meta property="og:type" content="website"><meta property="og:image" content="https://thedailybark.dog/games/torque-city/cover.jpg"><meta name="twitter:card" content="summary_large_image">
-<script>window.ARCADE_NO_BACK = true; window.TQV = "7e72e070"; window.TQB = "1798391639";</script>
+<script>window.ARCADE_NO_BACK = true; window.TQV = "7e72e070"; window.TQB = "1798392015";</script>
 <script src="../account.js"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -28,7 +28,7 @@ h1,h2,p{margin:0}
 .btn.go{background:var(--red);color:#fff}
 .btn.go:hover{background:#ff4a41;color:#fff}
 .screen{position:fixed;inset:0;display:none;padding:calc(28px + var(--st)) calc(clamp(18px,4vw,64px) + var(--sr)) calc(28px + var(--sb)) calc(clamp(18px,4vw,64px) + var(--sl))}
-body[data-screen=load] #load,body[data-screen=pick] #pick,body[data-screen=story] #story,body[data-screen=profile] #profile,body[data-screen=menu] #menu,body[data-screen=garage] #garage,body[data-screen=race] #race,body[data-screen=settings] #settings,body[data-screen=pause] #pause,body[data-screen=result] #result,body[data-screen=online] #online{display:flex}
+body[data-screen=load] #load,body[data-screen=pick] #pick,body[data-screen=story] #story,body[data-screen=profile] #profile,body[data-screen=menu] #menu,body[data-screen=garage] #garage,body[data-screen=race] #race,body[data-screen=settings] #settings,body[data-screen=pause] #pause,body[data-screen=bigmap] #bigmap,body[data-screen=result] #result,body[data-screen=online] #online{display:flex}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -281,9 +281,27 @@ body.touch:not(.pad) .help,body.touch .desk{display:none}
 
 <section class="screen" id="pause"><div class="panel" style="width:min(380px,100%)">
   <h2>Paused</h2>
-  <nav class="acts" style="width:100%"><button id="p-resume">Keep driving</button><button id="p-restart">Start again</button><button id="p-quit" hidden>Quit mission</button><button id="p-mates">Friends</button><button id="p-set">Settings</button><button id="p-menu">Main menu</button></nav>
+  <nav class="acts" style="width:100%"><button id="p-resume">Keep driving</button><button id="p-map">Map</button><button id="p-restart">Start again</button><button id="p-quit" hidden>Quit mission</button><button id="p-mates">Friends</button><button id="p-set">Settings</button><button id="p-menu">Main menu</button></nav>
   <p id="p-hint" style="color:var(--dim)" hidden></p>
 </div></section>
+
+<style>
+#bigmap{padding:0;background:#1c4358;gap:0}
+#bigmap .side{width:min(290px,42vw);flex:none;display:flex;flex-direction:column;gap:10px;padding:calc(20px + var(--st)) 14px calc(16px + var(--sb)) calc(18px + var(--sl));background:#101316;z-index:1}
+#bigmap h2{font:italic 800 38px/1 "Barlow Condensed","Arial Narrow",sans-serif}
+#bm-list{overflow-y:auto;flex:1;display:grid;align-content:start;scrollbar-width:thin}
+#bm-list p{color:var(--dim);font-weight:600;font-size:16px;padding:8px 8px 2px}
+#bm-list button{display:flex;justify-content:space-between;gap:10px;text-align:left;padding:7px 8px;font-weight:600;font-size:19px;line-height:1.15}
+#bm-list button:hover,#bm-list button:focus-visible{background:var(--ink);color:#111;outline:0}
+#bm-list span{opacity:.6;font-size:16px;white-space:nowrap}
+#bigmap .area{position:relative;flex:1}
+#bm{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+#bm-card{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(20px + var(--sb));background:#101316;padding:14px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:center;width:max-content;max-width:calc(100% - 24px)}
+#bm-card div{display:grid;margin-right:8px}#bm-card b{font-size:24px;line-height:1.1}#bm-card span{color:var(--dim)}
+#bm-out{position:absolute;right:calc(16px + var(--sr));top:calc(16px + var(--st));background:#101316}
+@media(max-width:620px){#bigmap{flex-direction:column-reverse}#bigmap .side{width:100%;height:36vh;padding:12px 16px calc(12px + var(--sb))}#bigmap h2{display:none}}
+</style>
+<section class="screen" id="bigmap"><div class="side"><h2>Map</h2><div id="bm-list"></div></div><div class="area"><canvas id="bm" aria-label="Map of the city and the countryside"></canvas><button class="btn" id="bm-out">Close</button><div id="bm-card" hidden><div><b id="bm-name"></b><span id="bm-far"></span></div><button class="btn go" id="bm-go">Show the way</button><button class="btn" id="bm-now">Go there now</button><button class="btn" id="bm-clear" hidden>Remove marker</button></div></div></section>
 
 <section class="screen" id="result"><div class="panel" style="width:min(620px,100%)">
   <div class="row" style="align-items:end;gap:22px"><p class="big" id="e-big"></p><div><p id="e-title" style="font-size:26px;font-weight:700"></p><p id="e-sub" style="color:var(--dim)"></p></div><b class="cash" id="e-cash" style="margin-left:auto"></b></div>
@@ -303,7 +321,7 @@ body[data-screen=drive] #hud{display:block}
 #nos{position:absolute;left:14px;right:0;bottom:22px;height:10px;background:rgba(10,10,12,.55)}
 #nos i{display:block;height:100%;width:100%;background:#69b7ff;transform-origin:0 50%}
 #nos span{position:absolute;right:0;top:12px;font-size:16px;font-weight:600}
-#map{position:absolute;left:calc(24px + var(--sl));bottom:calc(24px + var(--sb));width:196px;height:196px;border-radius:50%;border:3px solid rgba(244,243,239,.85);background:#1a1c1f}
+#map{position:absolute;left:calc(24px + var(--sl));bottom:calc(24px + var(--sb));width:196px;height:196px;border-radius:50%;border:3px solid rgba(244,243,239,.85);background:#1a1c1f;pointer-events:auto;cursor:pointer}
 #clock{position:absolute;left:calc(24px + var(--sl));bottom:calc(228px + var(--sb));width:196px;text-align:center;font-weight:600;font-size:22px}
 #top{position:absolute;top:calc(20px + var(--st));left:50%;transform:translateX(-50%);display:flex;gap:30px;align-items:flex-end;text-align:center;font-weight:600;font-size:17px;white-space:nowrap}
 #top b{display:block;font:italic 800 46px/.9 "Barlow Condensed","Arial Narrow",sans-serif}
@@ -365,6 +383,6 @@ body.touch #clock{left:calc(14px + var(--sl));width:112px;bottom:auto;top:calc(1
 </div>
 
 <script type="importmap">{"imports":{"three":"./js/lib/three.module.min.js","three/addons/":"./js/lib/"}}</script>
-<script type="module" src="js/main.js?v=1798391639"></script>
+<script type="module" src="js/main.js?v=1798392015"></script>
 </body>
 </html>

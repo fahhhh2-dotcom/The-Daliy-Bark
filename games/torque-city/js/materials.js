@@ -1,6 +1,6 @@
 // Every surface in the game. Standard physically based shading from three.js, extended with our own GLSL.
 import * as THREE from 'three';
-import { U, lit, inject } from './gfx.js?v=1798391639';
+import { U, lit, inject } from './gfx.js?v=1798392015';
 
 export const S = {};             // finished materials by name
 export const M = { uWC: { value: null }, uWN: { value: null }, uGC: { value: null }, uGN: { value: null }, uRoad: { value: null }, uRooms: { value: null }, uTile: { value: [] }, uTileG: { value: [] }, uCube: { value: null }, uCubeOn: { value: 0 }, uLeafA: { value: null } };
@@ -295,12 +295,14 @@ function hill() {
     s.fragmentShader = f;
   });
 }
+// from the driver's seat everything above the eye is stretched upwards, so that the windscreen is tall: pivot height, stretch up, stretch sideways
+const TALL = ' uniform vec3 uWs;', TALLB = ' if ( position.y > uWs.x ) { transformed.y = uWs.x + ( position.y - uWs.x ) * uWs.y; transformed.x *= 1. + ( uWs.z - 1. ) * min( 1., ( position.y - uWs.x ) * 14. ); }', wsU = () => ({ value: new THREE.Vector3(99, 1, 1) });
 export function paint(opts = {}) {
   const m = new THREE.MeshPhysicalMaterial({ color: 0x9b1111, roughness: .38, metalness: .35, clearcoat: 1, clearcoatRoughness: .025 });
-  m.userData.u = { uFlake: { value: .6 }, uPearl: { value: new THREE.Color(0, 0, 0) }, uStripe: { value: new THREE.Vector4(1, 1, 1, 0) } };
+  m.userData.u = { uFlake: { value: .6 }, uPearl: { value: new THREE.Color(0, 0, 0) }, uStripe: { value: new THREE.Vector4(1, 1, 1, 0) }, uWs: wsU() };
   return lit(m, 'paint' + (opts.cube ? 1 : 0), (s) => {
     Object.assign(s.uniforms, m.userData.u, { uCube: M.uCube, uCubeOn: M.uCubeOn });
-    s.vertexShader = inject(s.vertexShader, VHEAD, 'varying vec3 vOP; varying vec3 vON;' + HURTV); s.vertexShader = inject(s.vertexShader, VBEGIN, 'vOP = position; vON = normal; vHurt = aHurt.xy;');
+    s.vertexShader = inject(s.vertexShader, VHEAD, 'varying vec3 vOP; varying vec3 vON;' + TALL + HURTV); s.vertexShader = inject(s.vertexShader, VBEGIN, 'vOP = position; vON = normal; vHurt = aHurt.xy;' + TALLB);
     let f = s.fragmentShader;
     f = inject(f, FHEAD, 'varying vec2 vHurt; varying vec3 vOP; varying vec3 vON; uniform float uFlake, uCubeOn; uniform vec3 uPearl; uniform vec4 uStripe; uniform samplerCube uCube;');
     f = inject(f, '#include <fog_pars_fragment>', BEADS + HURTF);
@@ -320,11 +322,11 @@ export function paint(opts = {}) {
 export function trim(opts = {}) {
   // everything on a car that is not paint or glass: colour, roughness, metalness and lamp type are per vertex
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff });
-  m.userData.u = { uLamps: { value: new THREE.Vector4(0, 0, 0, 0) }, uIn: { value: 0 } };      // head, tail, brake, reverse
+  m.userData.u = { uLamps: { value: new THREE.Vector4(0, 0, 0, 0) }, uIn: { value: 0 }, uWs: wsU() };      // head, tail, brake, reverse
   return lit(m, 'trim' + (opts.cube ? 1 : 0) + (opts.inst ? 1 : 0), (s) => {
     Object.assign(s.uniforms, m.userData.u, { uCube: M.uCube, uCubeOn: M.uCubeOn });
-    s.vertexShader = inject(s.vertexShader, VHEAD, `attribute vec4 aSurf; attribute vec3 aCol; varying vec3 vCl; varying vec3 vSf; flat varying vec4 vLm; uniform vec4 uLamps;${HURTV}${opts.inst ? '\nattribute vec4 aLamp;' : ''}`);
-    s.vertexShader = inject(s.vertexShader, VBEGIN, `vCl = aCol; vSf = aSurf.xyz; vLm = ${opts.inst ? 'aLamp' : 'uLamps'}; vHurt = aHurt.xy;`);
+    s.vertexShader = inject(s.vertexShader, VHEAD, `attribute vec4 aSurf; attribute vec3 aCol; varying vec3 vCl; varying vec3 vSf; flat varying vec4 vLm; uniform vec4 uLamps;${TALL}${HURTV}${opts.inst ? '\nattribute vec4 aLamp;' : ''}`);
+    s.vertexShader = inject(s.vertexShader, VBEGIN, `vCl = aCol; vSf = aSurf.xyz; vLm = ${opts.inst ? 'aLamp' : 'uLamps'}; vHurt = aHurt.xy;${TALLB}`);
     let f = s.fragmentShader;
     f = inject(f, FHEAD, 'varying vec2 vHurt; varying vec3 vCl; varying vec3 vSf; flat varying vec4 vLm; uniform float uCubeOn, uIn; uniform samplerCube uCube;');
     f = f.replace('#include <map_fragment>', 'diffuseColor.rgb = mix( vCl, vec3( .05, .048, .045 ), vHurt.x * .55 ); diffuseColor.rgb = diffuseColor.rgb * ( 1. + 1.3 * uIn ) + .006 * uIn;');
@@ -337,10 +339,10 @@ export function trim(opts = {}) {
 }
 export function carGlass(opts = {}) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .02, metalness: 0, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
-  m.userData.u = { uBust: { value: 0 } };      // 1: the side windows are gone and the windscreen is thin
+  m.userData.u = { uBust: { value: 0 }, uWs: wsU() };      // 1: the side windows are gone and the windscreen is thin
   return lit(m, 'cglass' + (opts.cube ? 1 : 0), (s) => {
     Object.assign(s.uniforms, m.userData.u, { uCube: M.uCube, uCubeOn: M.uCubeOn });
-    s.vertexShader = inject(s.vertexShader, VHEAD, 'attribute vec4 aGl; varying vec4 vGl; varying vec3 vOP; varying vec3 vON;' + HURTV); s.vertexShader = inject(s.vertexShader, VBEGIN, 'vGl = aGl; vOP = position; vON = normal; vHurt = aHurt.xy;');
+    s.vertexShader = inject(s.vertexShader, VHEAD, 'attribute vec4 aGl; varying vec4 vGl; varying vec3 vOP; varying vec3 vON;' + TALL + HURTV); s.vertexShader = inject(s.vertexShader, VBEGIN, 'vGl = aGl; vOP = position; vON = normal; vHurt = aHurt.xy;' + TALLB);
     let f = s.fragmentShader;
     f = inject(f, FHEAD, 'varying vec2 vHurt; varying vec4 vGl; varying vec3 vOP; varying vec3 vON; uniform float uCubeOn, uBust; uniform samplerCube uCube;');
     f = inject(f, '#include <fog_pars_fragment>', BEADS);

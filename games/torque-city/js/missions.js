@@ -1,13 +1,13 @@
 // Story missions, jobs around the city, the police, hidden coins, speed cameras and daily challenges.
 import * as THREE from 'three';
-import { U, LAYER, lit } from './gfx.js?v=1798391639';
-import { S, trim } from './materials.js?v=1798391639';
-import { gather, mergeParts, DEPTH } from './world.js?v=1798391639';
-import { person } from './cars.js?v=1798391639';
-import { Vehicle, clamp, lerp, sm, wrap } from './vehicle.js?v=1798391639';
-import { Racer, Path } from './traffic.js?v=1798391639';
-import { save, store, $, clock } from './ui.js?v=1798391639';
-import { cash, earn } from './rivals.js?v=1798391639';
+import { U, LAYER, lit } from './gfx.js?v=1798392015';
+import { S, trim } from './materials.js?v=1798392015';
+import { gather, mergeParts, DEPTH } from './world.js?v=1798392015';
+import { person } from './cars.js?v=1798392015';
+import { Vehicle, clamp, lerp, sm, wrap } from './vehicle.js?v=1798392015';
+import { Racer, Path } from './traffic.js?v=1798392015';
+import { save, store, $, clock } from './ui.js?v=1798392015';
+import { cash, earn } from './rivals.js?v=1798392015';
 const { sin, cos, abs, min, max, hypot, atan2, PI, round, ceil, random } = Math, V3 = THREE.Vector3, MPH = 2.23694;
 
 // ---------------------------------------------------------------- people and places
@@ -19,7 +19,7 @@ const CAST = {
   cop: { n: 'Police radio' }, you: { n: 'You' },
 };
 const NAMES = ['Sam', 'Tia', 'Leo', 'Ruby', 'Omar', 'Ivy', 'Gus', 'Nell', 'Theo', 'Zoe', 'Max', 'Lena'];
-const PLACES = {
+export const PLACES = {
   slice: ['Slice House', 284, 245], bank: ['First Harbor Bank', 64, -34], ferry: ['Harbor Walk', -110, 340], garage: ["Benny's Garage", -330, -119], crown: ['Crown Tower', 220, 9], theater: ['Grand Theater', 330, -229], works: ['The Works', -330, -229], site: ['The building site', -220, -229], park: ['Park Gates', -55, 101], east: ['Eastside Clinic', 375, 60], north: ['North Clinic', 110, -320], west: ['Westgate Clinic', -375, 120], flats: ['Sunset Flats', -220, 211], pier: ['Pier 9', 275, 340], coffee: ['Corner Coffee', -266, 60], deck: ['The parking deck', 174, -165], lake: ['Lakeside', 38, 101], towers: ['Glass Row', 101, 165], school: ['Hill Street School', -156, 165],
 };
 const COINS = [[-312, -126], [364, 344], [324, -312], [-148, 350], [82, 14], [370, 30], [108, 348], [-150, 94], [-370, 294], [-184, -316], [186, -162], [-82, -94], [220, 168], [-370, -304], [70, 196], [226, 20], [-22, 96], [-20, 350], [234, 348], [34, -92]];
@@ -282,7 +282,7 @@ stranger(pose = 'N_hail') { const i = random() * 8 | 0, c = [[.40, .05, .05], [.
   off(r) { const i = this.g.racers.indexOf(r); if (i >= 0) { r.path = null; r.hp = 0; } }
   /** Direction and distance to where you have to go. */
   guide(dt, cam) {
-    const G = this.goal, w = $('way'), g = this.g, P = g.P; if (!G || g.over || this.film || g.scr !== 'drive') { w.hidden = true; return; } if ((this.gt -= dt) <= 0) { this.gt = .8; this.path = this.way(P.x, P.z, P.yaw, G.cx, G.cz, !(this.m && this.m.s && this.m.s.do === 'beat')); } const v = this.v ||= new V3(), y = G.move || G.up ? G.up || 2.4 : 4.6; v.set(G.cx, y, G.cz).project(cam); const W = innerWidth, H = innerHeight, back = v.z > 1; let x = v.x, z = v.y; if (back) { x = -x; z = -1; } const lim = .86, k = max(abs(x) / lim, abs(z) / .78, back ? 1.2 : 0); if (k > 1) { x /= k; z /= k; } const d = hypot(G.cx - P.x, G.cz - P.z), t = save.units === 'mph' ? d > 322 ? (d / 1609.34).toFixed(1) + ' mi' : round(d * 1.09361 / 5) * 5 + ' yd' : d > 950 ? (d / 1000).toFixed(1) + ' km' : round(d / 5) * 5 + ' m'; w.hidden = d < 9 && !G.move; g.dash.put('way-t', t); w.style.transform = `translate(-50%,-50%) translate(${((x * .5 + .5) * W).toFixed(1)}px,${((.5 - z * .5) * H).toFixed(1)}px)`; w.classList.toggle('edge', k > 1);
+    const g = this.g, G = this.goal || (g.mode === 'free' && g.mark), w = $('way'), P = g.P; if (G && G === g.mark && hypot(G.x - P.x, G.z - P.z) < 24) { g.mark = null; this.path = null; g.sound.gate(); g.dash.points('You are here', G.n, 2); return; } if (!G || g.over || this.film || g.scr !== 'drive') { w.hidden = true; return; } if ((this.gt -= dt) <= 0) { this.gt = .8; this.path = this.way(P.x, P.z, P.yaw, G.cx, G.cz, !(this.m && this.m.s && this.m.s.do === 'beat')); } const v = this.v ||= new V3(), y = G.move || G.up ? G.up || 2.4 : 4.6; v.set(G.cx, y, G.cz).project(cam); const W = innerWidth, H = innerHeight, back = v.z > 1; let x = v.x, z = v.y; if (back) { x = -x; z = -1; } const lim = .86, k = max(abs(x) / lim, abs(z) / .78, back ? 1.2 : 0); if (k > 1) { x /= k; z /= k; } const d = hypot(G.cx - P.x, G.cz - P.z), t = save.units === 'mph' ? d > 322 ? (d / 1609.34).toFixed(1) + ' mi' : round(d * 1.09361 / 5) * 5 + ' yd' : d > 950 ? (d / 1000).toFixed(1) + ' km' : round(d / 5) * 5 + ' m'; w.hidden = d < 9 && !G.move; g.dash.put('way-t', t); w.style.transform = `translate(-50%,-50%) translate(${((x * .5 + .5) * W).toFixed(1)}px,${((.5 - z * .5) * H).toFixed(1)}px)`; w.classList.toggle('edge', k > 1);
   }
   /** Icons for the round map. */
   icons() { const o = [], a = (S, t, c, e) => o.push({ x: S.cx ?? S.x, z: S.cz ?? S.z, t, c, e }); if (this.g.mode === 'free') { for (const h of this.hail) a(h.S, 'T', '#ffd23f'); for (const p of this.posts) a(p.S, p.id === 'drop' ? 'P' : '!', '#ff9a2e'); if (this.lead) a(this.lead.S, '★', '#ffe14a', 1); } for (const c of this.cops) if (c.hp > 0) a({ x: c.v.x, z: c.v.z }, '', (U.uTime.value * 3 | 0) % 2 ? '#ff3b30' : '#3b7bff', 1); for (const t of this.things || []) if (t.kind) a(t, '', '#3dffc0'); return o; }

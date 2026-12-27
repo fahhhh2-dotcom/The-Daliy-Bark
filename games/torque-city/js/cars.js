@@ -1,8 +1,8 @@
 // Car models: turns the Blender files into fast geometry, the player's detailed car, and batched traffic.
 import * as THREE from 'three';
-import { U, LAYER, lit } from './gfx.js?v=1798391639';
-import { paint, trim, carGlass } from './materials.js?v=1798391639';
-import { gather, mergeParts, DEPTH } from './world.js?v=1798391639';
+import { U, LAYER, lit } from './gfx.js?v=1798392015';
+import { paint, trim, carGlass } from './materials.js?v=1798392015';
+import { gather, mergeParts, DEPTH } from './world.js?v=1798392015';
 
 export const SPECS = {
   gt: { name: 'Vesper GT', kind: 'Grand tourer', blurb: 'Balanced and quick. Easy to place in a corner.', top: 80, power: 21.5, grip: 1.86, drift: .95, brake: 12.5, mass: 1500, color: '#a30f14', engine: { cyl: 8, idle: 850, red: 7400, tone: .9, rough: .35 }, bars: [.78, .80, .82, .72] },
@@ -105,7 +105,7 @@ export class HeroCar {
   }
   /** Instruments and a turning wheel for the view from the driver's seat. */
   inside(on, P, dt, units) {
-    this.gauge ||= new Cluster(this.body, document.getElementById('map')); const G = this.gauge; if (on && !G.a.visible) { this.body.add(G.a, G.b); G.place(this.seat); G.n = 0; } G.a.visible = G.b.visible = on; this.mt.userData.u.uIn.value = on ? 1 : 0; if (on) G.draw(P, units);
+    this.gauge ||= new Cluster(this.body, document.getElementById('map')); const G = this.gauge; if (on && !G.a.visible) { this.body.add(G.a, G.b); G.place(this.seat); G.n = 0; } G.a.visible = G.b.visible = on; this.mt.userData.u.uIn.value = on ? 1 : 0; for (const m of [this.mp, this.mt, this.mg]) if (on && !this.seat.bike) m.userData.u.uWs.value.set(Math.max(this.seat.eye[1] - .02, this.seat.w[1] + .195), 2.1, 1.14); else m.userData.u.uWs.value.set(99, 1, 1); if (on) G.draw(P, units);
     if (this.seat.bike) { this.torso.visible = !on; G.b.visible = false; return; } this.hands(on);
     this.turn += (Math.max(-2.6, Math.min(2.6, P.steer * 6.2)) - this.turn) * Math.min(1, dt * 14); const c = this.seat.w, m = this.rim.matrix; m.makeRotationAxis(this.ax, -this.turn); const e = m.elements; e[12] = c[0] - (e[0] * c[0] + e[4] * c[1] + e[8] * c[2]); e[13] = c[1] - (on && this.seat.low || 0) - (e[1] * c[0] + e[5] * c[1] + e[9] * c[2]); e[14] = c[2] - (e[2] * c[0] + e[6] * c[1] + e[10] * c[2]);
   }
