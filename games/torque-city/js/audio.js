@@ -1,18 +1,19 @@
 // Sound: recorded engine, tyre screech, crash and countdown beep (assets/snd), and everything else made here with Web Audio.
 const PULL = [['engine0', 1704], ['engine1', 2886], ['engine2', 4443], ['engine3', 6089]];      // steady loops cut from one recorded pull, and the revs of each
+import { Radio } from './radio.js?v=1798393657';
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export class Sound {
-  constructor() { this.ctx = null; this.vol = { master: .8, music: .5 }; this.musicOn = false; this.muted = false; this.mp = 0; this.mt = 0; this.mr = 1; }
+  constructor() { this.ctx = null; this.vol = { master: .8, music: .5 }; this.musicOn = false; this.muted = false; this.mp = 0; this.mt = 0; this.mr = 1; this.radio = new Radio(this); }
   start() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; } const A = window.AudioContext || window.webkitAudioContext; if (!A) return; let c; try { c = this.ctx = new A(); } catch (e) { return; }
     this.out = c.createGain(); this.out.gain.value = this.vol.master; const cp = c.createDynamicsCompressor(); cp.threshold.value = -14; cp.ratio.value = 5; this.out.connect(cp).connect(c.destination); this.sfx = c.createGain(); this.sfx.gain.value = 0; this.sfx.connect(this.out);
     const n = c.sampleRate * 2, b = this.noise = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0); let q = 0; for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; q = q * .97 + w * .03; d[i] = w * .6 + q * 3; }
     const loop = (f, type, Q, g = 0) => { const s = c.createBufferSource(); s.buffer = b; s.loop = true; const F = c.createBiquadFilter(); F.type = type; F.frequency.value = f; F.Q.value = Q; const G = c.createGain(); G.gain.value = g; s.connect(F).connect(G).connect(this.sfx); s.start(0, Math.random() * 2); return { s, F, G }; };
     this.skid = loop(1150, 'bandpass', 5); this.skid2 = loop(620, 'bandpass', 7); this.wind = loop(420, 'lowpass', .4); this.road = loop(170, 'lowpass', .7); this.rain = loop(2600, 'highpass', .3); this.nit = loop(1900, 'bandpass', .8); this.city = loop(240, 'lowpass', .5);
-    this.music = c.createGain(); this.music.gain.value = 0; this.music.connect(this.out); this.mD = c.createGain(); this.mD.connect(this.music); this.mF = c.createBiquadFilter(); this.mF.type = 'lowpass'; this.mF.frequency.value = 1150; this.mF.Q.value = .4; this.mF.connect(this.mD); this.openTunes(); this.engine(this.eng || { cyl: 8, idle: 850, red: 7400, tone: 1, rough: .4 }); if (this.musicOn) this.playMusic(true); this.unpack();
+    this.music = c.createGain(); this.music.gain.value = 0; this.music.connect(this.out); this.mD = c.createGain(); this.mD.connect(this.music); this.mF = c.createBiquadFilter(); this.mF.type = 'lowpass'; this.mF.frequency.value = 1150; this.mF.Q.value = .4; this.mF.connect(this.mD); this.mO = c.createGain(); this.mO.connect(this.mF); this.openTunes(); this.engine(this.eng || { cyl: 8, idle: 850, red: 7400, tone: 1, rough: .4 }); this.unpack(); if (this.base) this.radio.plug();
   }
   /** Fetch the recordings. Until they are ready, or if they never come, the made-up engine plays. */
-  async bring(base) { this.base = base; if (this.musicOn) this.fetchTunes(); const raw = {}; await Promise.all([...PULL.map(p => p[0]), 'screech', 'hit', 'beep', 'boost', 'rain', 'horn', 'wail', 'yelp'].map(async (n) => { const r = await fetch(base + n + (n === 'wail' || n === 'yelp' ? '.mp3' : '.wav')); if (r.ok) raw[n] = await r.arrayBuffer(); })); this.raw = raw; return this.unpack(); }
+  async bring(base) { this.base = base; if (this.ctx) this.radio.plug(); else if (this.musicOn && this.radio.st.id === 'owl') this.fetchTunes(); const raw = {}; await Promise.all([...PULL.map(p => p[0]), 'screech', 'hit', 'beep', 'boost', 'rain', 'horn', 'wail', 'yelp'].map(async (n) => { const r = await fetch(base + n + (n === 'wail' || n === 'yelp' ? '.mp3' : '.wav')); if (r.ok) raw[n] = await r.arrayBuffer(); })); this.raw = raw; return this.unpack(); }
   async unpack() { if (!this.ctx || !this.raw || this.rec) return; const o = {}; for (const n in this.raw) o[n] = await this.ctx.decodeAudioData(this.raw[n].slice(0)); this.rec = o; this.raw = null; this.engine(this.eng); if (o.screech) { const s = this.ctx.createBufferSource(), G = this.ctx.createGain(); s.buffer = o.screech; s.loop = true; G.gain.value = 0; s.connect(G).connect(this.sfx); s.start(); this.tyre = { s, G }; }
     if (o.rain) { const s = this.ctx.createBufferSource(), G = this.ctx.createGain(); s.buffer = o.rain; s.loop = true; G.gain.value = 0; s.connect(G).connect(this.sfx); s.start(0, Math.random() * 4); this.pour = G; } }
   shot(n, v, rate = 1, at = 0) { const c = this.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = this.rec[n]; s.playbackRate.value = rate; g.gain.value = v; s.connect(g).connect(this.out); s.start(c.currentTime + at); }
@@ -80,12 +81,12 @@ export class Sound {
   whoosh() { if (!this.ok()) return; const t = this.ctx.currentTime; this.ns(t, .5, 500, .9, .24, 'bandpass', this.out, 3400); }
   // ---- one track at a time: a driving synth loop, off or on
   // ---------------------------------------------------------------- music: three versions of one 48 second tune, always in step. The game picks which one is heard
-  playMusic(on) { this.musicOn = on; if (on) this.fetchTunes(); if (this.ctx) this.music.gain.setTargetAtTime(on ? this.vol.music * .75 : 0, this.ctx.currentTime, .12); }
+  playMusic(on, own = this.radio.st.id === 'owl') { this.musicOn = on; if (on && own) this.fetchTunes(); if (this.ctx) this.music.gain.setTargetAtTime(on ? this.vol.music * .75 : 0, this.ctx.currentTime, .12); }
   async fetchTunes() {
     if (this.tr || !this.base) return; this.tr = {}; this.sung = {};
     for (const n of ['drive', 'race', 'chase']) try { const r = await fetch(this.base + 'm-' + n + '.mp3?v=' + (window.TQV || 2)); if (r.ok) { this.sung[n] = await r.arrayBuffer(); await this.openTunes(); } } catch (e) { /* silence is fine too */ }
   }
-  async openTunes() { if (!this.ctx || !this.sung) return; for (const n in this.sung) { const raw = this.sung[n]; delete this.sung[n]; const b = await this.ctx.decodeAudioData(raw), g = this.ctx.createGain(); g.gain.value = 0; g.connect(this.mF); this.tr[n] = { b, g }; this.spin(this.tr[n], this.ctx.currentTime + .04); this.mk = ''; } }
+  async openTunes() { if (!this.ctx || !this.sung) return; for (const n in this.sung) { const raw = this.sung[n]; delete this.sung[n]; const b = await this.ctx.decodeAudioData(raw), g = this.ctx.createGain(); g.gain.value = 0; g.connect(this.mO); this.tr[n] = { b, g }; this.spin(this.tr[n], this.ctx.currentTime + .04); this.mk = ''; } }
   where(t) { return (((this.mp + (t - this.mt) * this.mr) % 48) + 48) % 48; }
   spin(k, t) { const c = this.ctx, s = c.createBufferSource(), f = c.createGain(); if (k.s) { k.f.gain.cancelScheduledValues(t); k.f.gain.setValueAtTime(1, t); k.f.gain.linearRampToValueAtTime(0, t + .02); k.s.stop(t + .03); } s.buffer = k.b; s.loop = true; s.loopStart = .25; s.loopEnd = 48.25; s.playbackRate.value = this.mr; f.gain.setValueAtTime(0, t); f.gain.linearRampToValueAtTime(1, t + .006); s.connect(f).connect(k.g); s.start(t, .25 + (this.where(t) + .25) % 48); k.s = s; k.f = f; }      // the files have half a second of run-up
   /** Jump to this second of the tune, in all versions at once. */
@@ -94,9 +95,9 @@ export class Sound {
   lead(sec) { this.roll(30 - clamp(sec, 0, 6) - .03); }
   onGo() { if (this.tr && this.ctx && Math.abs(this.where(this.ctx.currentTime) - 30) > .09) this.roll(30); }
   mood(n, o = {}) {
-    if (!this.tr || !this.ctx) return; const T = n === 'menu' ? 'drive' : n, k = [n, +!!o.talk, +!!o.end, +!!o.last, +!!o.daze].join(); if (k === this.mk) return; const have = Object.keys(this.tr).filter(i => this.tr[i].b); if (!have.length) return; const c = this.ctx, t = c.currentTime, was = this.md, pick = have.includes(T) ? T : have[0]; if (!was) this.roll(0); else if (n === 'chase' && this.wasIn !== 'chase') this.roll(30); if (n !== 'menu') this.wasIn = n; this.md = n; this.mk = k;
+    if (!this.ctx) return; const T = n === 'menu' ? 'drive' : n, k = [n, +!!o.talk, +!!o.end, +!!o.last, +!!o.daze].join(); if (k === this.mk) return; const have = Object.keys(this.tr || {}).filter(i => this.tr[i].b), c = this.ctx, t = c.currentTime, was = this.md, pick = have.includes(T) ? T : have[0]; if (!was) this.roll(0); else if (n === 'chase' && this.wasIn !== 'chase') this.roll(30); if (n !== 'menu') this.wasIn = n; this.md = n; this.mk = k;
     for (const i of have) this.tr[i].g.gain.setTargetAtTime(i === pick ? 1 : 0, t, n === 'chase' ? .06 : n === 'race' ? .15 : .6); this.mF.frequency.setTargetAtTime(o.daze ? 240 : n === 'menu' ? 1150 : o.end ? 1700 : 20000, t, o.daze ? .02 : .3); this.mD.gain.setTargetAtTime((o.talk ? .48 : 1) * (o.daze ? .55 : 1) * (n === 'menu' ? .66 : o.end ? .75 : 1), t, .2);
     const r = o.last ? 1.035 : 1; if (r !== this.mr) { this.mp = this.where(t); this.mt = t; this.mr = r; for (const i of have) this.tr[i].s.playbackRate.setValueAtTime(r, t); }
   }
-  rest(on) { if (this.ctx) on ? this.ctx.suspend() : this.ctx.resume(); }
+  rest(on) { this.radio.rest(on); if (this.ctx) on ? this.ctx.suspend() : this.ctx.resume(); }
 }

@@ -1,6 +1,6 @@
 // Things that move for a moment: tyre smoke, sparks, spray, skid marks, rain, flames and knocked-over street furniture.
 import * as THREE from 'three';
-import { U, LAYER } from './gfx.js?v=1798392854';
+import { U, LAYER } from './gfx.js?v=1798393657';
 const V3 = THREE.Vector3, R = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
 
 const PV = /* glsl */`

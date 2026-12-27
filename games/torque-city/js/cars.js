@@ -1,8 +1,8 @@
 // Car models: turns the Blender files into fast geometry, the player's detailed car, and batched traffic.
 import * as THREE from 'three';
-import { U, LAYER, lit } from './gfx.js?v=1798392854';
-import { paint, trim, carGlass } from './materials.js?v=1798392854';
-import { gather, mergeParts, DEPTH } from './world.js?v=1798392854';
+import { U, LAYER, lit } from './gfx.js?v=1798393657';
+import { paint, trim, carGlass } from './materials.js?v=1798393657';
+import { gather, mergeParts, DEPTH } from './world.js?v=1798393657';
 
 export const SPECS = {
   gt: { name: 'Vesper GT', kind: 'Grand tourer', blurb: 'Balanced and quick. Easy to place in a corner.', top: 80, power: 21.5, grip: 1.86, drift: .95, brake: 12.5, mass: 1500, color: '#a30f14', engine: { cyl: 8, idle: 850, red: 7400, tone: .9, rough: .35 }, bars: [.78, .80, .82, .72] },
@@ -36,7 +36,7 @@ export async function loadCar(L, name) {
 
 /** Where the driver sits: steering wheel centre, dashboard depth and height, eye. All in the car's own metres: left, up, forward. */
 export const SEAT = {
-  gt: { w: [.35, .815, .38], dash: .66, top: .80, eye: [.35, 1.045, .05] }, super: { w: [.33, .715, .46], dash: .74, top: .667, eye: [.33, .855, .18], low: .060 },
+  gt: { w: [.35, .815, .38], dash: .66, top: .80, eye: [.35, 1.045, .05] }, super: { w: [.33, .715, .46], dash: .74, top: .667, eye: [.33, .855, .18], low: .060, tall: 5.6 },
   muscle: { w: [.35, .875, .30], dash: .58, top: .86, eye: [.35, 1.105, .02] }, truck: { w: [.38, 1.215, .74], dash: .98, top: 1.20, eye: [.38, 1.575, .30] }, bike: { eye: [0, 1.30, .03], bike: 1 },
 };
 const HEAD = new THREE.Vector3(0, .876, .468), STEM = new THREE.Vector3(0, Math.cos(.419), -Math.sin(.419));      // steering head of the motorcycle
@@ -56,9 +56,15 @@ class Cluster {
     const mc = this.mc = document.createElement('canvas'); mc.width = 224; mc.height = 120; this.mg = mc.getContext('2d'); this.mt = new THREE.CanvasTexture(mc); this.mt.colorSpace = THREE.SRGBColorSpace; const q = new THREE.MeshBasicMaterial({ map: this.mt }); q.color.setScalar(1.2); this.b = new THREE.Mesh(new THREE.PlaneGeometry(.262, .140), lit(q, 'screen', sharp)); this.map = map; for (const o of [this.a, this.b]) { o.layers.set(LAYER.MAIN); o.visible = false; o.rotation.order = 'YXZ'; parent.add(o); } this.n = 0;
   }
   place(s) { this.a.scale.set(1, 1, 1); if (s.bike) { this.a.position.set(0, .9315, .6035); this.a.rotation.set(-.62, Math.PI, 0); this.a.scale.set(.52, .80, 1); return; } this.a.position.set(s.w[0], s.top + .046, s.dash - .158); this.a.rotation.set(.30, Math.PI, 0); this.b.position.set(0, s.top + .022, s.dash - .166); this.b.rotation.set(.25, Math.PI, 0); }
-  draw(P, units) {
+  /** The radio on the middle screen: station, song and bars that dance to it. */
+  tuner(r) {
+    const m = this.mg; m.fillStyle = '#0d0f12'; m.fillRect(0, 0, 224, 120); m.fillStyle = r.c; m.fillRect(0, 0, 7, 120); m.textBaseline = 'alphabetic'; m.textAlign = 'left'; const fit = (t, x, y, w, px, wt, col) => { m.fillStyle = col; do m.font = `${wt} ${px}px "Barlow Condensed","Arial Narrow",sans-serif`; while (m.measureText(t).width > w && --px > 12); m.fillText(t, x, y); }; fit(r.n, 18, 36, 128, 34, 'italic 800', '#f4f3ef'); m.textAlign = 'right'; fit(r.f, 214, 36, 62, 26, 700, r.c); m.textAlign = 'left'; fit(r.t, 18, 61, 196, 22, 600, '#aeb6bd');
+    m.fillStyle = r.c; r.b.forEach((v, i) => { const h = 3 + v * 40; m.fillRect(18 + i * 14, 112 - h, 10, h); }); this.mt.needsUpdate = true;
+  }
+  draw(P, units, radio) {
     if (this.n++ % 4) return; const g = this.g, W = 384, H = 128, k = Math.min(1, P.rpm / P.s.engine.red), v = Math.round(P.speed * (units === 'km/h' ? 3.6 : 2.237)); g.fillStyle = '#07090b'; g.fillRect(0, 0, W, H); for (let i = 0; i < 32; i++) { const on = i / 32 < k; g.fillStyle = on ? i > 27 ? '#ff3b30' : i > 22 ? '#ffc62e' : '#e9eef2' : '#1c2126'; g.fillRect(14 + i * 11.2, 12, 8, 20); }
     g.textBaseline = 'alphabetic'; g.fillStyle = '#f4f3ef'; g.textAlign = 'right'; g.font = 'italic 800 86px "Barlow Condensed","Arial Narrow",sans-serif'; g.fillText(v, 236, 112); g.textAlign = 'left'; g.fillStyle = '#8b949c'; g.font = '600 26px "Barlow Condensed","Arial Narrow",sans-serif'; g.fillText(units, 246, 110); g.fillStyle = '#ffc62e'; g.font = 'italic 800 66px "Barlow Condensed","Arial Narrow",sans-serif'; g.fillText(P.gear === 0 ? 'R' : P.speed < .6 && P.thr < .1 ? 'N' : P.gear, 322, 106); this.t.needsUpdate = true;
+    if (radio && radio.f) { radio.b = radio.bars(); this.tuner(radio); return; }
     if (this.map && this.n % 8 === 1) { const m = this.mg, s = this.map, r = s.width / 2; m.fillStyle = '#14181b'; m.fillRect(0, 0, 224, 120); m.drawImage(s, r - r * .72, r - r * .386, r * 1.44, r * .772, 0, 0, 224, 120); this.mt.needsUpdate = true; }
   }
 }
@@ -104,8 +110,8 @@ export class HeroCar {
     if (o.stripe) { const s = new THREE.Color(o.stripe); u.uStripe.value.set(s.r, s.g, s.b, 1); } else u.uStripe.value.w = 0;
   }
   /** Instruments and a turning wheel for the view from the driver's seat. */
-  inside(on, P, dt, units) {
-    this.gauge ||= new Cluster(this.body, document.getElementById('map')); const G = this.gauge; if (on && !G.a.visible) { this.body.add(G.a, G.b); G.place(this.seat); G.n = 0; } G.a.visible = G.b.visible = on; this.mt.userData.u.uIn.value = on ? 1 : 0; for (const m of [this.mp, this.mt, this.mg]) if (on && !this.seat.bike) m.userData.u.uWs.value.set(Math.max(this.seat.eye[1] - .02, this.seat.w[1] + .195), 2.1, 1.14); else m.userData.u.uWs.value.set(99, 1, 1); if (on) G.draw(P, units);
+  inside(on, P, dt, units, radio) {
+    this.gauge ||= new Cluster(this.body, document.getElementById('map')); const G = this.gauge; if (on && !G.a.visible) { this.body.add(G.a, G.b); G.place(this.seat); G.n = 0; } G.a.visible = G.b.visible = on; this.mt.userData.u.uIn.value = on ? 1 : 0; for (const m of [this.mp, this.mt, this.mg]) if (on && !this.seat.bike) m.userData.u.uWs.value.set(Math.max(this.seat.eye[1] - .02, this.seat.w[1] + .195), this.seat.tall || 2.1, 1.14); else m.userData.u.uWs.value.set(99, 1, 1); if (on) G.draw(P, units, radio);
     if (this.seat.bike) { this.torso.visible = !on; G.b.visible = false; return; } this.hands(on);
     this.turn += (Math.max(-2.6, Math.min(2.6, P.steer * 6.2)) - this.turn) * Math.min(1, dt * 14); const c = this.seat.w, m = this.rim.matrix; m.makeRotationAxis(this.ax, -this.turn); const e = m.elements; e[12] = c[0] - (e[0] * c[0] + e[4] * c[1] + e[8] * c[2]); e[13] = c[1] - (on && this.seat.low || 0) - (e[1] * c[0] + e[5] * c[1] + e[9] * c[2]); e[14] = c[2] - (e[2] * c[0] + e[6] * c[1] + e[10] * c[2]);
   }

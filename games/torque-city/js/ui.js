@@ -17,7 +17,7 @@ export function seg(el, items, get, set) {
 // ---------------------------------------------------------------- input: keyboard, gamepad, touch
 export class Input {
   constructor(on) {
-    this.k = {}; this.on = on; this.t = { steer: 0, gas: 0, brake: 0, hand: 0, boost: 0 }; this.pad = {}; this.touch = false; const M = { ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'hand', ShiftLeft: 'boost', ShiftRight: 'boost', KeyX: 'boost', KeyN: 'boost', KeyH: 'horn', KeyB: 'back' }, A = { KeyC: 'cam', KeyR: 'reset', Escape: 'pause', KeyP: 'pause', KeyM: 'map', KeyG: 'mate', KeyT: 'music', KeyF: 'full', KeyE: 'use', Enter: 'use' };
+    this.k = {}; this.on = on; this.t = { steer: 0, gas: 0, brake: 0, hand: 0, boost: 0 }; this.pad = {}; this.touch = false; const M = { ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'hand', ShiftLeft: 'boost', ShiftRight: 'boost', KeyX: 'boost', KeyN: 'boost', KeyH: 'horn', KeyB: 'back' }, A = { KeyC: 'cam', KeyR: 'reset', Escape: 'pause', KeyP: 'pause', KeyM: 'map', KeyG: 'mate', KeyT: 'music', KeyY: 'back1', KeyF: 'full', KeyE: 'use', Enter: 'use' };
     addEventListener('keydown', (e) => { if (e.target.matches && e.target.matches('input:not([type=range])')) return; const d = document.body.dataset.screen === 'drive'; if (M[e.code] || A[e.code]) this.using(false); if (M[e.code]) { if (d) e.preventDefault(); this.k[M[e.code]] = 1; } else if (A[e.code] && !e.repeat) { if (d) e.preventDefault(); this.on(A[e.code]); } });
     addEventListener('keyup', (e) => { if (M[e.code]) this.k[M[e.code]] = 0; }); this.m = { x: .5, seen: false, gas: 0, brake: 0 }; const v = $('view'), but = (e, d) => { if (!save.mouse || e.pointerType === 'touch') return; if (e.button === 0) this.m.gas = d; if (e.button === 2) this.m.brake = d; };
     addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') { this.m.x = e.clientX / innerWidth; this.m.seen = true; } }); v.addEventListener('pointerdown', (e) => but(e, 1)); addEventListener('pointerup', (e) => but(e, 0)); v.addEventListener('contextmenu', (e) => { if (save.mouse) e.preventDefault(); });
@@ -35,7 +35,7 @@ export class Input {
     const B = (i) => !!(g.buttons[i] && g.buttons[i].value > .5), was = this.pad, hit = (i) => B(i) && !was[i], drive = document.body.dataset.screen === 'drive', any = g.buttons.some(b => b.pressed) || Math.abs(g.axes[0] || 0) > .5 || Math.abs(g.axes[1] || 0) > .5;
     const scr = document.body.dataset.screen; if (scr !== this.lastScr) { this.lastScr = scr; this.rest = scr === 'result' ? .8 : .2; } this.rest = Math.max(0, (this.rest || 0) - dt);
     if (any) { this.on('wake'); if (!this.padOn) { this.ps = /054c|dual\s?sense|dual\s?shock|playstation|^wireless controller/i.test(g.id); this.ps5 = /0ce6|0df2|dual\s?sense/i.test(g.id); this.using(true); if (!drive) { for (let i = 0; i < g.buttons.length; i++) was[i] = B(i); this.dirK = 'first'; this.dirT = .5; return; } } }      // the first press only wakes it up
-    if (drive) { for (const [i, a] of [[2, 'use'], [3, 'cam'], [9, 'pause'], [8, 'reset'], [12, 'use'], [13, 'map'], [17, 'map']]) if (hit(i)) this.on(a); }
+    if (drive) { for (const [i, a] of [[2, 'use'], [3, 'cam'], [9, 'pause'], [8, 'reset'], [12, 'use'], [13, 'map'], [17, 'map'], [15, 'music'], [14, 'back1']]) if (hit(i)) this.on(a); }
     else {
       const x = (B(15) ? 1 : 0) - (B(14) ? 1 : 0) || (Math.abs(g.axes[0] || 0) > .55 ? Math.sign(g.axes[0]) : 0), y = (B(13) ? 1 : 0) - (B(12) ? 1 : 0) || (Math.abs(g.axes[1] || 0) > .55 ? Math.sign(g.axes[1]) : 0);
       if (x || y) { const k = x + ',' + y; if (k !== this.dirK) { this.dirK = k; this.dirT = .36; this.go(x, y); } else if ((this.dirT -= dt) <= 0) { this.dirT = .11; this.go(x, y); } } else this.dirK = '';
@@ -62,8 +62,8 @@ export class Input {
     return o;
   }
 }
-export const KEYS = [['Steer and drive', 'Arrows or WASD'], ['Drift (handbrake)', 'Space'], ['Nitro', 'Shift or X'], ['Camera, first person', 'C'], ['Look back', 'B'], ['Horn', 'H'], ['Start a mission or race, next line', 'E'], ['Back on the road', 'R'], ['Map', 'M'], ['Go to your friend', 'G'], ['Music', 'T'], ['Full screen', 'F'], ['Pause', 'Esc']];
-export const PADKEYS = (n) => [['Steer', 'Left stick'], ['Go', n.rt], ['Brake and reverse', n.lt], ['Drift', n.a], ['Nitro', `${n.b} or ${n.rb}`], ['Start a mission or race, next line', n.x], ['Camera, first person', n.y], ['Look around', 'Right stick'], ['Look back', n.lb], ['Map', 'Down on the pad'], ['Horn', 'Press left stick'], ['Back on the road', n.back], ['Pause', n.start]];
+export const KEYS = [['Steer and drive', 'Arrows or WASD'], ['Drift (handbrake)', 'Space'], ['Nitro', 'Shift or X'], ['Camera, first person', 'C'], ['Look back', 'B'], ['Horn', 'H'], ['Start a mission or race, next line', 'E'], ['Back on the road', 'R'], ['Map', 'M'], ['Go to your friend', 'G'], ['Radio, next station', 'T'], ['Full screen', 'F'], ['Pause', 'Esc']];
+export const PADKEYS = (n) => [['Steer', 'Left stick'], ['Go', n.rt], ['Brake and reverse', n.lt], ['Drift', n.a], ['Nitro', `${n.b} or ${n.rb}`], ['Start a mission or race, next line', n.x], ['Camera, first person', n.y], ['Look around', 'Right stick'], ['Look back', n.lb], ['Map', 'Down on the pad'], ['Radio', 'Left and right on the pad'], ['Horn', 'Press left stick'], ['Back on the road', n.back], ['Pause', n.start]];
 
 // ---------------------------------------------------------------- dashboard
 export class Dash {
