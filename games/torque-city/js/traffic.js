@@ -1,6 +1,6 @@
 // Roads as data: lanes, city traffic that follows lights and keeps its distance, and the rival racers.
-import { Vehicle, clamp, lerp, sm, wrap } from './vehicle.js?v=1798385696';
-import { SPECS } from './cars.js?v=1798385696';
+import { Vehicle, clamp, lerp, sm, wrap } from './vehicle.js?v=1798386789';
+import { SPECS } from './cars.js?v=1798386789';
 const { hypot, atan2, sin, cos, min, max, abs, PI } = Math;
 
 export class Path {            // polyline with arc length
@@ -21,8 +21,8 @@ export class Roads {
   /** 0 green, 1 yellow, 2 red for traffic arriving on a lane. Matches the lamps drawn by the shader. */
   light(l, time) { if (this.deg[l.to] < 3) return 0; const e = l.path.at(l.path.L), g = abs(cos(e[2])) > .5 ? 0 : 1, t = (time + l.to * 5.3 + g * 11) % 22; return t < 9 ? 0 : t < 11 ? 1 : 2; }
   nearest(x, z, yaw) { let b = null, bd = 1e9; for (const l of this.lanes) for (let d = 0; d <= l.path.L; d += 6) { const q = l.path.at(d), D = (q[0] - x) ** 2 + (q[1] - z) ** 2 + (yaw === undefined ? 0 : abs(wrap(q[2] - yaw)) * 40); if (D < bd) { bd = D; b = { l, d, x: q[0], z: q[1], yaw: q[2] }; } } return b; }
-  /** Shortest list of junctions between two nodes. */
-  route(a, b) { const N = this.nodes, D = N.map(() => 1e9), pr = N.map(() => -1), Q = new Set([a]); D[a] = 0; while (Q.size) { let u = -1; for (const q of Q) if (u < 0 || D[q] < D[u]) u = q; Q.delete(u); if (u === b) break; for (const e of this.edges) { const v = e.a === u ? e.b : e.b === u ? e.a : -1; if (v < 0) continue; e.len ||= new Path(e.p).L; if (D[u] + e.len < D[v]) { D[v] = D[u] + e.len; pr[v] = u; Q.add(v); } } } const o = [b]; while (o[0] !== a && pr[o[0]] >= 0) o.unshift(pr[o[0]]); return o; }
+  /** Shortest list of junctions between two nodes. ban: a road that must not be the first one, so that nobody turns round on the spot. */
+  route(a, b, ban) { const N = this.nodes, D = N.map(() => 1e9), pr = N.map(() => -1), Q = new Set([a]); D[a] = 0; while (Q.size) { let u = -1; for (const q of Q) if (u < 0 || D[q] < D[u]) u = q; Q.delete(u); if (u === b) break; for (const e of this.edges) { const v = e.a === u ? e.b : e.b === u ? e.a : -1; if (v < 0 || (u === a && e === ban)) continue; e.len ||= new Path(e.p).L; if (D[u] + e.len < D[v]) { D[v] = D[u] + e.len; pr[v] = u; Q.add(v); } } } const o = [b]; while (o[0] !== a && pr[o[0]] >= 0) o.unshift(pr[o[0]]); return o; }
   /** Smooth driving line through a list of junctions. */
   line(seq, loop, cutR = 15) {
     const N = this.nodes, P = []; const n = seq.length; for (let i = 0; i < (loop ? n : n - 1); i++) { const a = seq[i], b = seq[(i + 1) % n], e = this.edges.find(e => (e.a === a && e.b === b) || (e.a === b && e.b === a)); if (!e) throw new Error('no road ' + a + '-' + b); const q = e.a === a ? e.p : [...e.p].reverse(); for (let k = 0; k < q.length - 1; k++) P.push(q[k]); } if (!loop) P.push(N[seq[n - 1]]);
@@ -77,7 +77,7 @@ export class Traffic {
 
 /** Rival driver: same physics as you, steered along the racing line. */
 export class Racer {
-  constructor(type, info, color, name, skill) { this.type = type; this.name = name; this.col = color; this.skill = skill; this.v = new Vehicle(SPECS[type], info[type]); this.lamp = [0, 0, 0, 0]; this.side = 0; this.s = 0; this.lap = 0; this.prog = 0; this.stuck = 0; }
+  constructor(type, info, color, name, skill, spec = SPECS[type]) { this.type = type; this.name = name; this.col = color; this.skill = skill; this.v = new Vehicle(spec, info[type]); this.lamp = [0, 0, 0, 0]; this.side = 0; this.s = 0; this.lap = 0; this.prog = 0; this.stuck = 0; }
   place(path, d, side) { const q = path.at(((d % path.L) + path.L) % path.L), n = [cos(q[2]), -sin(q[2])]; this.v.reset(q[0] + n[0] * side, q[1] + n[1] * side, q[2]); this.side = side; this.s = d; this.prog = d; }
   think(dt, path, loop, player, others, go) {
     const v = this.v, sp = v.speed; const W = (d) => loop ? ((d % path.L) + path.L) % path.L : clamp(d, 0, path.L);

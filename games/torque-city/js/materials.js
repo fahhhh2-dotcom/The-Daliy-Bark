@@ -1,6 +1,6 @@
 // Every surface in the game. Standard physically based shading from three.js, extended with our own GLSL.
 import * as THREE from 'three';
-import { U, lit, inject } from './gfx.js?v=1798385696';
+import { U, lit, inject } from './gfx.js?v=1798386789';
 
 export const S = {};             // finished materials by name
 export const M = { uWC: { value: null }, uWN: { value: null }, uGC: { value: null }, uGN: { value: null }, uRoad: { value: null }, uRooms: { value: null }, uTile: { value: [] }, uTileG: { value: [] }, uCube: { value: null }, uCubeOn: { value: 0 }, uLeafA: { value: null } };
@@ -329,7 +329,7 @@ export function trim(opts = {}) {
     f = inject(f, FHEAD, 'varying vec2 vHurt; varying vec3 vCl; varying vec3 vSf; flat varying vec4 vLm; uniform float uCubeOn, uIn; uniform samplerCube uCube;');
     f = f.replace('#include <map_fragment>', 'diffuseColor.rgb = mix( vCl, vec3( .05, .048, .045 ), vHurt.x * .55 ); diffuseColor.rgb = diffuseColor.rgb * ( 1. + 1.3 * uIn ) + .006 * uIn;');
     f = f.replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix( vSf.x, .7, vHurt.x * .8 );').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSf.y;');
-    f = f.replace('#include <emissivemap_fragment>', `{ int k = int( vSf.z * 255. + .5 ); if ( k == 1 ) totalEmissiveRadiance = vec3( .88, .95, 1.08 ) * ( .55 + vLm.x * 9. ); else if ( k == 2 ) totalEmissiveRadiance = vec3( 1., .035, .022 ) * ( .10 + vLm.y * 1.5 + vLm.z * 6.5 ); else if ( k == 3 ) totalEmissiveRadiance = vec3( 1., .36, .03 ) * .10; else if ( k == 4 ) totalEmissiveRadiance = vec3( .9, .95, 1. ) * vLm.w * 4.; else if ( k == 5 ) totalEmissiveRadiance = vec3( 1., .55, .08 ) * 1.6; totalEmissiveRadiance *= 1. - smoothstep( .30, .42, vHurt.y ) * .985; if ( k == 0 ) totalEmissiveRadiance += ( vCl * .10 + .0011 ) * uIn * uNight; }`);
+    f = f.replace('#include <emissivemap_fragment>', `{ int k = int( vSf.z * 255. + .5 ); if ( k == 1 ) totalEmissiveRadiance = vec3( .88, .95, 1.08 ) * ( .55 + min( vLm.x, 1.25 ) * 9. ); else if ( k == 2 ) totalEmissiveRadiance = vec3( 1., .035, .022 ) * ( .10 + vLm.y * 1.5 + vLm.z * 6.5 ); else if ( k == 3 ) totalEmissiveRadiance = vec3( 1., .36, .03 ) * .10; else if ( k == 4 ) totalEmissiveRadiance = vec3( .9, .95, 1. ) * vLm.w * 4.; else if ( k == 5 ) totalEmissiveRadiance = vec3( 1., .55, .08 ) * 1.6; else if ( k == 6 || k == 7 ) { float on = step( 1.5, vLm.x ), f = step( .5, fract( uTime * 2.2 + ( k == 7 ? .5 : 0. ) ) ) * step( .35, fract( uTime * 9. ) ); totalEmissiveRadiance = ( k == 6 ? vec3( 1., .03, .02 ) : vec3( .04, .12, 1. ) ) * ( .05 + on * f * 16. ); } totalEmissiveRadiance *= 1. - smoothstep( .30, .42, vHurt.y ) * .985; if ( k == 0 ) totalEmissiveRadiance += ( vCl * .10 + .0011 ) * uIn * uNight; }`);
     f = f.replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n' + (opts.cube ? CUBE : ''));
     f = f.replace('#include <fog_fragment>', '#include <fog_fragment>\ngl_FragColor.a = ' + (opts.cube ? '0.;' : '.35;'));      // read by the motion blur
     s.fragmentShader = f;

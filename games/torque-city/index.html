@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <title>Torque City</title>
-<meta name="description" content="Race through a realistic 3D city: challenge rivals for cash, upgrade your car, and drive with friends by room code.">
+<meta name="description" content="Race, drift and explore a realistic 3D city: story missions, police chases, rivals, and free drive with friends.">
 <meta name="theme-color" content="#0d0e10">
 <link rel="icon" href="../icon-192.png"><link rel="apple-touch-icon" href="../icon-180.png">
-<meta property="og:title" content="Torque City"><meta property="og:description" content="Race through a realistic 3D city: challenge rivals for cash, upgrade your car, and drive with friends by room code."><meta property="og:type" content="website"><meta property="og:image" content="https://thedailybark.dog/games/torque-city/cover.jpg"><meta name="twitter:card" content="summary_large_image">
-<script>window.ARCADE_NO_BACK = true; window.TQV = "93e99cfe";</script>
+<meta property="og:title" content="Torque City"><meta property="og:description" content="Race, drift and explore a realistic 3D city: story missions, police chases, rivals, and free drive with friends."><meta property="og:type" content="website"><meta property="og:image" content="https://thedailybark.dog/games/torque-city/cover.jpg"><meta name="twitter:card" content="summary_large_image">
+<script>window.ARCADE_NO_BACK = true; window.TQV = "f8fe59de"; window.TQB = "1798386789";</script>
 <script src="../account.js"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -28,7 +28,7 @@ h1,h2,p{margin:0}
 .btn.go{background:var(--red);color:#fff}
 .btn.go:hover{background:#ff4a41;color:#fff}
 .screen{position:fixed;inset:0;display:none;padding:calc(28px + var(--st)) calc(clamp(18px,4vw,64px) + var(--sr)) calc(28px + var(--sb)) calc(clamp(18px,4vw,64px) + var(--sl))}
-body[data-screen=load] #load,body[data-screen=pick] #pick,body[data-screen=menu] #menu,body[data-screen=garage] #garage,body[data-screen=race] #race,body[data-screen=settings] #settings,body[data-screen=pause] #pause,body[data-screen=result] #result,body[data-screen=online] #online{display:flex}
+body[data-screen=load] #load,body[data-screen=pick] #pick,body[data-screen=story] #story,body[data-screen=profile] #profile,body[data-screen=menu] #menu,body[data-screen=garage] #garage,body[data-screen=race] #race,body[data-screen=settings] #settings,body[data-screen=pause] #pause,body[data-screen=result] #result,body[data-screen=online] #online{display:flex}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -70,6 +70,7 @@ body.pad .parts button:focus:not(:disabled){background:var(--ink);color:#111;out
 .seg button{min-height:44px;padding:0 16px;font-weight:600}
 .seg button[aria-pressed=true]{background:var(--ink);color:#111}
 .keys{color:var(--dim);font-size:17px}
+.acts .first{color:#ffc62e}.acts .first:hover,.acts .first:focus-visible{color:#111}.new{background:#ffc62e;color:#1b1400}.new[hidden]{display:none}.me{display:flex;align-items:center;gap:10px}.me i{width:14px;height:14px;border-radius:50%;background:#fff;flex:none}
 .soft{background:#ffc62e;color:#1a1400;padding:10px 14px;font-size:18px;max-width:62ch;align-self:flex-start}.soft b{font-weight:700}.soft[hidden]{display:none}
 .keys b{color:var(--ink);font-weight:600}
 body.touch:not(.pad) #menu .keys{display:none}
@@ -77,8 +78,9 @@ body.touch:not(.pad) #menu .keys{display:none}
 @media(max-height:460px){.logo{font-size:44px}.acts button{font-size:22px;padding:5px 14px}.seg button{min-height:40px}}
 </style>
 <section class="screen" id="menu">
-  <div class="head"><h1 class="logo">Torque City</h1><div class="corner"><a class="btn link" href="../">Arcade</a><button class="btn" id="m-full">Full screen</button></div></div>
+  <div class="head"><h1 class="logo">Torque City</h1><div class="corner"><a class="btn link" href="../">Arcade</a><button class="btn new" id="m-new" hidden>New version, tap to reload</button><button class="btn me" id="m-me"><i></i><span></span></button><button class="btn" id="m-full">Full screen</button></div></div>
   <nav class="acts">
+    <button id="m-story" class="first">Story <small id="m-st">12 missions</small></button>
     <button id="m-free">Free drive <small>Alone or with friends</small></button>
     <button id="m-race">Street race <small>Five rivals, three circuits</small></button>
     <button id="m-rush">Checkpoint rush <small>Beat the clock</small></button>
@@ -170,6 +172,30 @@ body.touch:not(.pad) .help,body.touch .desk{display:none}
   <div class="row" style="justify-content:space-between"><p id="f-note" role="status"></p><button class="btn" id="f-back">Back</button></div>
 </div></section>
 
+<style>
+#story .panel{width:min(1080px,100%)}.stg{display:grid;grid-template-columns:minmax(0,1fr) minmax(230px,.34fr);gap:22px}.mis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-content:start}
+.mis button{display:grid;grid-template-columns:auto 1fr;gap:0 12px;align-items:center;text-align:left;padding:10px 14px;min-height:74px;background:rgba(255,255,255,.07)}.mis em{font:italic 800 40px/1 "Barlow Condensed","Arial Narrow",sans-serif;opacity:.55;grid-row:1/3;min-width:1.1em}.mis b{font-size:22px;font-weight:700;line-height:1.1}.mis span{font-size:17px;opacity:.8}.mis .st{color:#ffc62e;letter-spacing:.08em}
+.mis button:hover:not(:disabled),.mis button:focus-visible:not(:disabled){background:var(--ink);color:#111;outline:0}.mis button:hover:not(:disabled) .st,.mis button:focus-visible:not(:disabled) .st{color:#7a5600}.mis button:disabled{opacity:.42;cursor:default}.mis .now{background:#ffc62e;color:#1b1400}
+.side{display:grid;gap:14px;align-content:start}.side h3{font-size:22px;font-weight:700}.side p{color:var(--dim);font-size:18px}.chl{display:grid;gap:8px;font-size:18px}.chl div{display:grid;gap:4px}.chl i{height:6px;background:rgba(255,255,255,.18);display:block}.chl i b{display:block;height:100%;background:#ffc62e}
+@media(max-width:900px){.stg{grid-template-columns:minmax(0,1fr)}.mis{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:560px){.mis{grid-template-columns:minmax(0,1fr)}.mis button{min-height:58px}}
+@media(max-height:460px){.mis button{min-height:50px;padding:6px 10px}.mis em{font-size:28px}.mis b{font-size:18px}.mis span{font-size:14px}.stg{gap:12px}}
+#profile .panel{width:min(620px,100%)}#profile p{color:var(--dim)}#p-name{min-height:56px;padding:0 16px;background:rgba(255,255,255,.08);border:2px solid var(--line);width:100%;font:italic 800 34px/1 "Barlow Condensed","Arial Narrow",sans-serif}
+#profile label{font-weight:600;font-size:20px;display:grid;gap:8px}.dots{display:flex;flex-wrap:wrap;gap:8px}.dots button{width:44px;height:44px;border-radius:50%;border:2px solid rgba(255,255,255,.25)}.dots button[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:3px}
+</style>
+<section class="screen" id="story"><div class="panel">
+  <div class="row" style="justify-content:space-between"><h2>Story</h2><div class="end"><button class="btn" id="y-back">Back</button><button class="btn go" id="y-go">Play</button></div></div>
+  <div class="stg"><div class="mis" id="y-list"></div><div class="side"><div><h3 id="y-lv">Driver level 1</h3><p id="y-xp"></p></div><div><h3>Today's challenges</h3><p>$250 each</p></div><div class="chl" id="y-day"></div><p id="y-more"></p></div></div>
+</div></section>
+
+<section class="screen" id="profile"><div class="panel">
+  <h2 id="p-h">Make your profile</h2>
+  <label for="p-name">Driver name<input id="p-name" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Type a name"></label>
+  <div><p style="color:var(--ink);font-weight:600;font-size:20px;margin-bottom:8px">Your color</p><div class="dots" id="p-dots" role="group" aria-label="Your color"></div></div>
+  <p id="p-save">Your name, cash, cars and story are saved in this browser.</p>
+  <div class="row" id="p-acc" hidden><button class="btn" id="p-google">Save to my account</button><p id="p-note" role="status"></p></div>
+  <div class="end"><button class="btn go" id="p-ok">Let's drive</button></div>
+</div></section>
+
 <section class="screen" id="race"><div class="panel">
   <h2>Pick a circuit</h2>
   <div class="routes" id="routes"></div>
@@ -184,6 +210,7 @@ body.touch:not(.pad) .help,body.touch .desk{display:none}
     <span class="desk">Steer with</span><div class="desk"><div class="seg" id="s-with" role="group" aria-label="Steer with"></div> <small id="s-mnote" hidden>Move to steer, left button to go, right button to brake.</small></div>
     <label class="desk" for="s-quick">Steering speed</label><input class="desk" type="range" id="s-quick" min="60" max="150">
     <span class="padonly" hidden>Vibration</span><div class="seg padonly" id="s-rum" role="group" aria-label="Vibration" hidden></div>
+    <span>Voices</span><div class="seg" id="s-voice" role="group" aria-label="Voices"></div>
     <span>Speed in</span><div class="seg" id="s-u" role="group" aria-label="Speed units"></div>
     <label for="s-vol">Sound</label><input type="range" id="s-vol" min="0" max="100">
     <label for="s-mus">Music</label><input type="range" id="s-mus" min="0" max="100">
@@ -214,7 +241,7 @@ body.touch:not(.pad) .help,body.touch .desk{display:none}
 
 <section class="screen" id="pause"><div class="panel" style="width:min(380px,100%)">
   <h2>Paused</h2>
-  <nav class="acts" style="width:100%"><button id="p-resume">Keep driving</button><button id="p-restart">Start again</button><button id="p-mates">Friends</button><button id="p-set">Settings</button><button id="p-menu">Main menu</button></nav>
+  <nav class="acts" style="width:100%"><button id="p-resume">Keep driving</button><button id="p-restart">Start again</button><button id="p-quit" hidden>Quit mission</button><button id="p-mates">Friends</button><button id="p-set">Settings</button><button id="p-menu">Main menu</button></nav>
   <p id="p-hint" style="color:var(--dim)" hidden></p>
 </div></section>
 
@@ -245,14 +272,22 @@ body[data-screen=drive] #hud{display:block}
 #pts{position:absolute;left:0;right:0;top:15%;text-align:center;font-weight:700;font-size:30px;opacity:0;transition:opacity .2s}
 #pts small{font-weight:600;font-size:19px;color:var(--ink);display:block}
 #fps{position:absolute;left:calc(12px + var(--sl));top:calc(10px + var(--st));font-size:15px;color:var(--dim)}
-#party{position:absolute;left:calc(24px + var(--sl));top:calc(20px + var(--st));display:grid;gap:6px;font-size:18px;font-weight:600}
+#left{position:absolute;left:calc(24px + var(--sl));top:calc(20px + var(--st));display:grid;gap:10px;justify-items:start}
+#party{display:grid;gap:6px;font-size:18px;font-weight:600}
+#job{width:min(330px,46vw);background:rgba(13,14,16,.72);border-left:4px solid #ffc62e;padding:10px 14px 12px;text-shadow:none}#job b{display:block;color:#ffc62e;font-size:18px;font-weight:700}#job p{font-size:24px;font-weight:700;line-height:1.12;text-wrap:balance}#job span{display:block;font-size:19px;font-weight:600;margin-top:4px}#job span:empty{display:none}#j-bar{height:7px;background:rgba(255,255,255,.2);margin-top:8px}#j-bar i{display:block;height:100%;width:0;background:#ffc62e}
+#way{position:absolute;left:0;top:0;display:grid;justify-items:center;gap:3px;will-change:transform}#way i{width:20px;height:20px;background:#3dffc0;transform:rotate(45deg);border:3px solid rgba(8,20,16,.8)}#way span{font-weight:700;font-size:20px;background:rgba(13,14,16,.66);padding:1px 8px 2px;text-shadow:none}#way.edge i{background:#ffc62e}
+#talk{position:absolute;left:50%;bottom:calc(112px + var(--sb));transform:translateX(-50%);width:min(620px,calc(100vw - 32px));display:grid;grid-template-columns:54px 1fr;gap:14px;align-items:center;background:rgba(13,14,16,.86);padding:12px 18px 14px 12px;text-shadow:none;pointer-events:auto;cursor:pointer}#t-face{width:54px;height:54px;border-radius:50%;display:grid;place-items:center;font:800 30px/1 "Barlow Condensed","Arial Narrow",sans-serif;color:#fff}#talk b{color:#ffc62e;font-size:19px}#talk p{font-size:23px;font-weight:600;line-height:1.2}
+#bars::before,#bars::after{content:"";position:absolute;left:0;right:0;height:0;background:#000;transition:height .35s}#bars::before{top:0}#bars::after{bottom:0}body.film #bars::before,body.film #bars::after{height:11vh}body.film #talk{bottom:calc(13vh + var(--sb));background:rgba(13,14,16,.6)}
+body.film #left,body.film #top,body.film #pts,body.film #msg,body.film #ask,body.film #dash,body.film #map,body.film #btns,body.film #clock,body.film #touch,body.film #tags,body.film #way{display:none!important}
+#flash{position:absolute;inset:0;background:#fff;opacity:0}#flash.on{animation:fl .5s ease-out}@keyframes fl{0%{opacity:.85}100%{opacity:0}}
+#job[hidden],#way[hidden],#talk[hidden],#j-bar[hidden]{display:none}
 #party[hidden],#party [hidden]{display:none}#pt-room{display:flex;gap:10px;align-items:center;background:rgba(13,14,16,.72);padding:6px 6px 6px 12px;pointer-events:auto;text-shadow:none}#pt-room b{font:italic 800 26px/1 "Barlow Condensed","Arial Narrow",sans-serif;letter-spacing:.05em;color:#ffc62e}
 #pt-copy{min-height:36px;padding:0 12px;background:#ffc62e;color:#1b1400;font-weight:700}
 #pt-list{display:grid;gap:2px;background:rgba(13,14,16,.60);padding:5px 12px;text-shadow:none;width:fit-content}#pt-list div{display:flex;gap:8px;align-items:center}#pt-list i{width:11px;height:11px;border-radius:50%;flex:none}#pt-list span{color:var(--dim);font-weight:500}
-#fps:not([hidden])~#party{top:calc(38px + var(--st))}
-body.touch #party{left:calc(140px + var(--sl));top:calc(12px + var(--st));font-size:16px}body.touch #pt-room>span{display:none}
-@media(max-width:760px){body.touch #party{left:calc(16px + var(--sl));top:calc(214px + var(--st))}}
-@media(max-height:460px){body.touch #party{left:calc(140px + var(--sl));top:calc(10px + var(--st))}}
+#fps:not([hidden])~#left{top:calc(38px + var(--st))}
+body.touch #left{left:calc(140px + var(--sl));top:calc(12px + var(--st))}body.touch #party{font-size:16px}body.touch #pt-room>span{display:none}body.touch #job{width:min(270px,50vw);padding:7px 11px 9px}body.touch #job p{font-size:18px}body.touch #job b,body.touch #job span{font-size:15px}body.touch #talk{bottom:auto;top:calc(92px + var(--st));width:min(520px,calc(100vw - 32px))}body.touch #talk p{font-size:18px}body.touch #t-face{width:42px;height:42px;font-size:22px}body.touch #talk{grid-template-columns:42px 1fr}
+@media(max-width:760px){body.touch #left{left:calc(16px + var(--sl));top:calc(214px + var(--st))}body.touch #talk{top:calc(330px + var(--st))}}
+@media(max-height:460px){body.touch #left{left:calc(140px + var(--sl));top:calc(10px + var(--st))}}
 #ask{position:absolute;left:16px;right:16px;margin:auto;width:fit-content;bottom:calc(34px + var(--sb));display:flex;gap:18px;align-items:center;background:rgba(13,14,16,.82);padding:12px 12px 12px 20px;pointer-events:auto;text-shadow:none;max-width:calc(100vw - 32px)}
 #ask b{display:block;font-size:24px;font-weight:700;line-height:1.15}#ask span{font-size:18px}
 #ask-go{display:flex;gap:10px;align-items:center;min-height:50px;padding:0 20px 0 12px;background:#ffc62e;color:#1b1400;font-weight:700}#ask-go span{font-size:22px}
@@ -280,7 +315,7 @@ body.touch #clock{left:calc(14px + var(--sl));width:112px;bottom:auto;top:calc(1
 </style>
 <div id="hud">
   <div id="tags"></div><div id="top"></div><div id="pts"></div><div id="msg" role="status"></div><div id="fps" hidden></div>
-  <div id="party" hidden><div id="pt-room"><span>Room</span><b id="pt-code"></b><button id="pt-copy">Copy invite link</button></div><div id="pt-list"></div></div><div id="clock" hidden></div><canvas id="map" width="392" height="392" aria-label="Map"></canvas>
+  <div id="left"><div id="party" hidden><div id="pt-room"><span>Room</span><b id="pt-code"></b><button id="pt-copy">Copy invite link</button></div><div id="pt-list"></div></div><div id="job" hidden><b id="j-name"></b><p id="j-do"></p><div id="j-bar" hidden><i></i></div><span id="j-n"></span></div></div><div id="way" hidden><i></i><span id="way-t"></span></div><div id="talk" hidden><i id="t-face"></i><div><b id="t-who"></b><p id="t-line"></p></div></div><div id="bars"></div><div id="flash"></div><div id="clock" hidden></div><canvas id="map" width="392" height="392" aria-label="Map"></canvas>
   <div id="dash"><svg viewBox="0 0 250 214" aria-hidden="true"><path id="rbg" d="M14 176A116 116 0 0 1 226 100" fill="none" stroke="rgba(10,10,12,.55)" stroke-width="12"/><path id="rev" d="M14 176A116 116 0 0 1 226 100" fill="none" stroke="#f4f3ef" stroke-width="12"/></svg><div id="spd">0</div><div id="gear">1</div><div id="unit">mph</div><div id="nos"><i></i><span>Nitro</span></div></div>
   <div id="ask" hidden><div><b id="ask-t"></b><span id="ask-s"></span></div><button id="ask-go"><kbd id="ask-k">E</kbd><span id="ask-l">Race</span></button></div>
   <div id="btns"><button id="b-full" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button><button id="b-cam" aria-label="Change camera"><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg></button><button id="b-pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 4v16M16 4v16"/></svg></button></div>
@@ -288,6 +323,6 @@ body.touch #clock{left:calc(14px + var(--sl));width:112px;bottom:auto;top:calc(1
 </div>
 
 <script type="importmap">{"imports":{"three":"./js/lib/three.module.min.js","three/addons/":"./js/lib/"}}</script>
-<script type="module" src="js/main.js?v=1798385696"></script>
+<script type="module" src="js/main.js?v=1798386789"></script>
 </body>
 </html>

@@ -1,8 +1,8 @@
 // Car models: turns the Blender files into fast geometry, the player's detailed car, and batched traffic.
 import * as THREE from 'three';
-import { U, LAYER, lit } from './gfx.js?v=1798385696';
-import { paint, trim, carGlass } from './materials.js?v=1798385696';
-import { gather, mergeParts, DEPTH } from './world.js?v=1798385696';
+import { U, LAYER, lit } from './gfx.js?v=1798386789';
+import { paint, trim, carGlass } from './materials.js?v=1798386789';
+import { gather, mergeParts, DEPTH } from './world.js?v=1798386789';
 
 export const SPECS = {
   gt: { name: 'Vesper GT', kind: 'Grand tourer', blurb: 'Balanced and quick. Easy to place in a corner.', top: 80, power: 21.5, grip: 1.86, drift: .95, brake: 12.5, mass: 1500, color: '#a30f14', engine: { cyl: 8, idle: 850, red: 7400, tone: .9, rough: .35 }, bars: [.78, .80, .82, .72] },
@@ -11,7 +11,7 @@ export const SPECS = {
   truck: { name: 'Ridgeback 4x4', kind: 'Off-road pickup', blurb: 'Heavy, tall and unbothered by curbs, grass or other cars.', top: 62, power: 17.5, grip: 1.55, drift: .9, brake: 10.5, mass: 2700, color: '#3c4a38', engine: { cyl: 6, idle: 650, red: 4800, tone: .55, rough: .7 }, bars: [.52, .62, .60, .70], offroad: 1 },
   bike: { name: 'Nightjar 1000', kind: 'Superbike', blurb: 'Leans, lifts its front wheel and fits through gaps no car can. Do not hit things.', top: 90, power: 25.5, grip: 1.80, drift: .8, brake: 12.0, mass: 330, color: '#e0a800', engine: { cyl: 4, idle: 1500, red: 13500, tone: 1.6, rough: .2, k: .72 }, bars: [.94, .99, .76, .52], bike: 1 },
 };
-const TR = { BlackTrim: [.012, .012, .013, .55, 0, 0], BlackGloss: [.008, .008, .009, .10, 0, 0], Gap: [.003, .003, .003, .95, 0, 0], Rubber: [.020, .020, .021, .84, 0, 0], Rim: [.52, .53, .55, .24, 1, 0], RimDark: [.045, .045, .05, .32, .85, 0], Chrome: [.82, .83, .85, .07, 1, 0], BrakeDisc: [.32, .31, .30, .36, 1, 0], Caliper: [.62, .03, .02, .35, 0, 0], Interior: [.022, .021, .021, .8, 0, 0], Leather: [.12, .05, .022, .55, 0, 0], LightFront: [.6, .62, .66, .2, 0, 1], LightRear: [.42, .012, .010, .28, 0, 2], LightAmber: [.7, .28, .02, .3, 0, 3], LightReverse: [.75, .75, .75, .22, 0, 4], Plate: [.78, .79, .76, .5, 0, 0], PlateText: [.03, .05, .18, .5, 0, 0], Carbon: [.020, .021, .023, .28, 0, 0], Underbody: [.010, .010, .010, .9, 0, 0], Helmet: [.75, .75, .78, .2, 0, 0], Suit: [.05, .06, .09, .8, 0, 0], BusSign: [.8, .4, .05, .5, 0, 5], Gold: [.70, .40, .09, .24, 1, 0], Titan: [.40, .36, .34, .27, 1, 0], Frame: [.15, .155, .165, .34, .85, 0], Leathers: [.022, .023, .027, .46, 0, 0], LeathersW: [.62, .62, .61, .48, 0, 0], Glove: [.022, .022, .026, .60, 0, 0], Visor: [.006, .008, .011, .05, .3, 0], Sole: [.03, .03, .03, .9, 0, 0] };
+const TR = { BlackTrim: [.012, .012, .013, .55, 0, 0], BlackGloss: [.008, .008, .009, .10, 0, 0], Gap: [.003, .003, .003, .95, 0, 0], Rubber: [.020, .020, .021, .84, 0, 0], Rim: [.52, .53, .55, .24, 1, 0], RimDark: [.045, .045, .05, .32, .85, 0], Chrome: [.82, .83, .85, .07, 1, 0], BrakeDisc: [.32, .31, .30, .36, 1, 0], Caliper: [.62, .03, .02, .35, 0, 0], Interior: [.022, .021, .021, .8, 0, 0], Leather: [.12, .05, .022, .55, 0, 0], LightFront: [.6, .62, .66, .2, 0, 1], LightRear: [.42, .012, .010, .28, 0, 2], LightAmber: [.7, .28, .02, .3, 0, 3], LightReverse: [.75, .75, .75, .22, 0, 4], Plate: [.78, .79, .76, .5, 0, 0], PlateText: [.03, .05, .18, .5, 0, 0], Carbon: [.020, .021, .023, .28, 0, 0], Underbody: [.010, .010, .010, .9, 0, 0], Helmet: [.75, .75, .78, .2, 0, 0], Suit: [.05, .06, .09, .8, 0, 0], BusSign: [.8, .4, .05, .5, 0, 5], Gold: [.70, .40, .09, .24, 1, 0], Titan: [.40, .36, .34, .27, 1, 0], Frame: [.15, .155, .165, .34, .85, 0], Leathers: [.022, .023, .027, .46, 0, 0], LeathersW: [.62, .62, .61, .48, 0, 0], Glove: [.022, .022, .026, .60, 0, 0], Visor: [.006, .008, .011, .05, .3, 0], Sole: [.03, .03, .03, .9, 0, 0], PoliceW: [.78, .78, .80, .16, 0, 0], PoliceK: [.010, .022, .075, .35, 0, 0], SirenR: [.42, .010, .010, .12, 0, 6], SirenB: [.010, .030, .46, .12, 0, 7], SirenW: [.75, .75, .78, .2, 0, 0] };
 const GL = { Glass: [.010, .012, .014, .60], LensClear: [.85, .88, .9, .12], LensRed: [.30, .006, .006, .62], LensSmoke: [.010, .008, .008, .38] };
 const cls = (n) => { n = n.replace(/\.\d+$/, ''); return n === 'Paint' ? { cls: 'paint' } : n in GL ? { cls: 'glass', g: GL[n] } : { cls: 'trim', t: TR[n] || TR.BlackTrim }; };
 const c8 = (v) => Math.max(0, Math.min(255, Math.round(v * 255)));
@@ -23,8 +23,8 @@ function build(root, name) {
   return o;
 }
 /** One person from the Blender file, dressed in the given colour and turned to face +z. */
-export function person(root, name, col) {
-  const T = { NpcSuit: [...col, .72, 0, 0], NpcHelmet: [...col.map(v => Math.min(1, v * 1.2 + .02)), .12, 0, 0], NpcDark: [.020, .020, .024, .6, 0, 0], NpcWhite: [.70, .70, .68, .5, 0, 0], NpcVisor: [.006, .007, .010, .05, .3, 0], NpcSole: [.03, .03, .03, .85, 0, 0] };
+export function person(root, name, col, look = {}) {
+  const T = { NpcSuit: [...col, .72, 0, 0], NpcHelmet: [...col.map(v => Math.min(1, v * 1.2 + .02)), .12, 0, 0], NpcDark: [.020, .020, .024, .6, 0, 0], NpcWhite: [.70, .70, .68, .5, 0, 0], NpcVisor: [.006, .007, .010, .05, .3, 0], NpcSole: [.03, .03, .03, .85, 0, 0], NpcSkin: [...(look.skin || [.60, .36, .24]), .52, 0, 0], NpcHair: [...(look.hair || [.045, .028, .018]), .62, 0, 0], NpcJean: [...(look.jean || [.05, .08, .16]), .80, 0, 0], NpcShoe: [.72, .72, .70, .55, 0, 0], NpcEye: [.012, .010, .010, .12, 0, 0], NpcLip: [...(look.skin || [.60, .36, .24]).map((v, i) => v * [.72, .42, .44][i]), .45, 0, 0], Gold: [.92, .56, .12, .18, 1, 0] };
   const p = gather(root, root.getObjectByName(name), (n) => ({ cls: 'trim', t: T[n.replace(/\.\d+$/, '')] || T.NpcDark })).trim; for (const q of p) for (const a of [q.p, q.n]) if (a) for (let i = 0; i < a.length; i += 3) { a[i] = -a[i]; a[i + 2] = -a[i + 2]; } return mergeParts(p, EX.trim);
 }
 export const LIB = {}, COCK = {};      // COCK: gloves and forearms for the view from the driver's seat

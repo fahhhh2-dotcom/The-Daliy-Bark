@@ -58,6 +58,12 @@ export class Sound {
     if (on === 'short') { for (const k of [392, 494]) this.tone(t, k * f, .32, v * .6, 'sawtooth', this.lpf()); return; } if (on && !this.h) { this.h = [392, 494].map(k => { const o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type = 'sawtooth'; o.frequency.value = k; g.gain.value = 0; g.gain.setTargetAtTime(.09, t, .012); o.connect(g).connect(this.lpf()); o.start(); return { o, g }; }); } else if (!on && this.h) { for (const { o, g } of this.h) { g.gain.setTargetAtTime(0, t, .03); o.stop(t + .2); } this.h = null; } }
   lpf() { if (!this._l) { this._l = this.ctx.createBiquadFilter(); this._l.type = 'lowpass'; this._l.frequency.value = 2100; this._l.connect(this.out); } return this._l; }
   shift() { if (!this.ok()) return; const t = this.ctx.currentTime; this.ns(t, .07, 1300, 1, .10); }
+  /** Police siren: v is how loud it is where you are. */
+  siren(v) {
+    if (!this.ok()) return; const c = this.ctx, t = c.currentTime; if (!this.si) { if (v <= 0) return; const o = c.createOscillator(), l = c.createOscillator(), lg = c.createGain(), f = c.createBiquadFilter(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.value = 930; l.type = 'triangle'; l.frequency.value = .42; lg.gain.value = 370; l.connect(lg).connect(o.frequency); f.type = 'bandpass'; f.frequency.value = 1250; f.Q.value = .8; g.gain.value = 0; o.connect(f).connect(g).connect(this.out); o.start(); l.start(); this.si = { g, l }; }
+    this.si.g.gain.setTargetAtTime(v, t, .12); this.si.l.frequency.setTargetAtTime((t % 14) > 10 ? 3.1 : .42, t, .02);
+  }
+  shutter() { if (!this.ok()) return; const t = this.ctx.currentTime; this.ns(t, .05, 5200, .6, .5, 'highpass'); this.ns(t + .07, .07, 3600, .6, .4, 'highpass'); this.tone(t, 1900, .05, .05, 'square'); }
   blip(k = 1) { if (!this.ok()) return; const t = this.ctx.currentTime; this.tone(t, 620 * k, .07, .07, 'triangle'); }
   beep(go) { if (!this.ok()) return; if (this.rec && this.rec.beep) { if (go) { this.shot('beep', .6, 1.34); this.shot('beep', .6, 1.34, .13); } else this.shot('beep', .5); return; } const t = this.ctx.currentTime; this.tone(t, go ? 988 : 494, go ? .5 : .16, .16, 'square', this.lpf()); }
   gate() { if (!this.ok()) return; const t = this.ctx.currentTime; [659, 880, 1319].forEach((f, i) => this.tone(t + i * .055, f, .22, .08, 'triangle')); }
