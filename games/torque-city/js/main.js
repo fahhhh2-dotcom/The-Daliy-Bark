@@ -1,22 +1,22 @@
 // Torque City: boot, game loop, cameras, modes and menus.
 import * as THREE from 'three';
-import { U, LAYER, lit } from './gfx.js?v=1798393657';
-import { Stage, TIMES, QUALITY, guess } from './stage.js?v=1798393657';
-import { S } from './materials.js?v=1798393657';
-import { World, Loader, gather, mergeParts } from './world.js?v=1798393657';
-import { SPECS, HeroCar, Fleet, loadCar } from './cars.js?v=1798393657';
-import { Vehicle, carVsCar, clamp, lerp, sm, wrap } from './vehicle.js?v=1798393657';
-import { Roads, Traffic, Racer, Path } from './traffic.js?v=1798393657';
-import { FX } from './fx.js?v=1798393657';
-import { Net, cleanName, bright } from './net.js?v=1798393657';
-import { cleanCode } from './link.js?v=1798393657';
-import { Rivals, LOOPS, PARTS, cash, earn, fitted, price, buy, tuned } from './rivals.js?v=1798393657';
-import { Sound } from './audio.js?v=1798393657';
-import { Damage } from './damage.js?v=1798393657';
-import { Airbags } from './airbag.js?v=1798393657';
-import { BigMap } from './bigmap.js?v=1798393657';
-import { Jobs, STORY, PLACES } from './missions.js?v=1798393657';
-import { $, save, store, seg, Input, KEYS, PADKEYS, Dash, MiniMap, clock, nth, fullscreen } from './ui.js?v=1798393657';
+import { U, LAYER, lit } from './gfx.js?v=1798394097';
+import { Stage, TIMES, QUALITY, guess } from './stage.js?v=1798394097';
+import { S } from './materials.js?v=1798394097';
+import { World, Loader, gather, mergeParts } from './world.js?v=1798394097';
+import { SPECS, HeroCar, Fleet, loadCar } from './cars.js?v=1798394097';
+import { Vehicle, carVsCar, clamp, lerp, sm, wrap } from './vehicle.js?v=1798394097';
+import { Roads, Traffic, Racer, Path } from './traffic.js?v=1798394097';
+import { FX } from './fx.js?v=1798394097';
+import { Net, cleanName, bright } from './net.js?v=1798394097';
+import { cleanCode } from './link.js?v=1798394097';
+import { Rivals, LOOPS, PARTS, cash, earn, fitted, price, buy, tuned } from './rivals.js?v=1798394097';
+import { Sound } from './audio.js?v=1798394097';
+import { Damage } from './damage.js?v=1798394097';
+import { Airbags } from './airbag.js?v=1798394097';
+import { BigMap } from './bigmap.js?v=1798394097';
+import { Jobs, STORY, PLACES } from './missions.js?v=1798394097';
+import { $, save, store, seg, Input, KEYS, PADKEYS, Dash, MiniMap, clock, nth, fullscreen } from './ui.js?v=1798394097';
 
 const V3 = THREE.Vector3, { sin, cos, abs, min, max, hypot, atan2, PI } = Math, body = document.body;
 const TOTAL = 22430000;       // bytes of models and textures, for an honest loading bar
@@ -284,7 +284,8 @@ class Game {
   /** Leave a mark on your car. */
   hurt(x, z, nx, nz, j) {
     this.jobs.bump(j);
-    if (save.car === 'bike' && j > 6.5) this.fall(nx, nz, j); if (j > 26) this.blowout();      // about 55 mph straight into a wall const l = hypot(nx, nz) || 1, k = this.dmg.hit(this.P, x, z, nx / l, nz / l, j); if (k < .3) return; const P = this.P, c = this.hero.mp.color; this.fx.chips(x, P.y + .5, z, P.vx, P.vz, 5 + k * 9, [c.r * 2.2 + .02, c.g * 2.2 + .02, c.b * 2.2 + .02]); if (k > .55) { this.sound.glass(); this.fx.chips(x, P.y + .6, z, P.vx, P.vz, 6, [.9, .95, 1]); }
+    if (save.car === 'bike' && j > 6.5) this.fall(nx, nz, j); if (j > 26) this.blowout();      // about 55 mph straight into a wall
+    const l = hypot(nx, nz) || 1, k = this.dmg.hit(this.P, x, z, nx / l, nz / l, j); if (k < .3) return; const P = this.P, c = this.hero.mp.color; this.fx.chips(x, P.y + .5, z, P.vx, P.vz, 5 + k * 9, [c.r * 2.2 + .02, c.g * 2.2 + .02, c.b * 2.2 + .02]); if (k > .55) { this.sound.glass(); this.fx.chips(x, P.y + .6, z, P.vx, P.vz, 6, [.9, .95, 1]); }
     if (this.dmg.total > .45 && !this.told) { this.told = true; this.dash.points('Banged up', 'The garage or Market 24 fixes it', 3.4); }
   }
   /** A hit this hard sets off the airbags. They go limp again after a moment, and you can keep driving. */
