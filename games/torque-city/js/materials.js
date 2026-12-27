@@ -1,6 +1,6 @@
 // Every surface in the game. Standard physically based shading from three.js, extended with our own GLSL.
 import * as THREE from 'three';
-import { U, lit, inject } from './gfx.js?v=1798395687';
+import { U, lit, inject } from './gfx.js?v=1798398981';
 
 export const S = {};             // finished materials by name
 export const M = { uWC: { value: null }, uWN: { value: null }, uGC: { value: null }, uGN: { value: null }, uRoad: { value: null }, uRooms: { value: null }, uTile: { value: [] }, uTileG: { value: [] }, uCube: { value: null }, uCubeOn: { value: 0 }, uLeafA: { value: null } };

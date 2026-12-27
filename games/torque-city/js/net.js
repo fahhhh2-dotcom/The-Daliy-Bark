@@ -1,12 +1,12 @@
 // Playing together. Everyone who has the page open shares the city: each page sends its own car about twenty times a second
 // and replays everybody else a moment late, so they move smoothly. Whatever arrives is checked before it is used.
 import * as THREE from 'three';
-import { save, store, $ } from './ui.js?v=1798395687';
-import { SPECS } from './cars.js?v=1798395687';
-import { PALETTE } from './traffic.js?v=1798395687';
-import { enter, newCode, cleanCode } from './link.js?v=1798395687';
+import { save, store, $ } from './ui.js?v=1798398981';
+import { SPECS } from './cars.js?v=1798398981';
+import { PALETTE } from './traffic.js?v=1798398981';
+import { enter, newCode, cleanCode } from './link.js?v=1798398981';
 const { sin, cos, min, max, abs, hypot, floor, round, PI } = Math, clamp = (v, a, b) => v < a ? a : v > b ? b : v, wrap = (a) => { while (a > PI) a -= 2 * PI; while (a < -PI) a += 2 * PI; return a; };
-const CARS = ['gt', 'super', 'muscle', 'truck', 'bike'], CITY = ['sedan', 'hatch', 'suv', 'van', 'bus'], num = (v, a, b, d = 0) => typeof v === 'number' && isFinite(v) ? clamp(v, a, b) : d;
+const CARS = ['gt', 'super', 'muscle', 'truck', 'bike', 'police'], CITY = ['sedan', 'hatch', 'suv', 'van', 'bus'], num = (v, a, b, d = 0) => typeof v === 'number' && isFinite(v) ? clamp(v, a, b) : d;
 const FIRST = ['Lucky', 'Turbo', 'Rapid', 'Copper', 'Midnight', 'Silver', 'Sunny', 'Electric', 'Sly', 'Dusty', 'Royal', 'Wild'], LAST = ['Fox', 'Otter', 'Lynx', 'Heron', 'Moose', 'Gecko', 'Badger', 'Raven', 'Tiger', 'Panda', 'Koala', 'Bison'], pick = (a) => a[floor(Math.random() * a.length)];
 export const cleanName = (s) => String(s ?? '').replace(/[^\p{L}\p{N} _.'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 14);
 const rgb = (h) => { const c = new THREE.Color(/^[0-9a-f]{6}$/i.test(h) ? '#' + h : '#888888'); return [c.r, c.g, c.b]; };
@@ -57,7 +57,7 @@ export class Net {
     const ps = this.room.peers(), here = new Set();
     for (const p of ps) {
       if (p.sameTab) { this.me = p.peer; continue; } if (p.kind !== 'viewer' || !p.presence || p.presence.v !== 1) continue; here.add(p.peer); let o = this.all.get(p.peer); if (!o) { o = { id: p.peer, name: 'Driver', m: 0, car: new Ghost(this.g.info), ai: [], city: new Map(), last: null, race: null, hex: 'ffffff' }; this.all.set(p.peer, o); }
-      const d = p.presence; if (d === o.last) continue; o.last = d; o.name = cleanName(d.n) || 'Driver'; o.m = num(d.m, 0, 2) | 0; o.car.as(CARS[num(d.c, 0, 4) | 0]); if (d.k !== o.hex && typeof d.k === 'string') { o.hex = d.k; o.car.b.col = rgb(d.k); }
+      const d = p.presence; if (d === o.last) continue; o.last = d; o.name = cleanName(d.n) || 'Driver'; o.m = num(d.m, 0, 2) | 0; o.car.as(CARS[num(d.c, 0, 5) | 0]); if (d.c === 5 && !this.g.fleet.t.police && !this.copcar) { this.copcar = true; this.g.fleet.type(this.g.L, 'police').catch(() => {}); } if (d.k !== o.hex && typeof d.k === 'string') { o.hex = d.k; o.car.b.col = rgb(d.k); }
       if (Array.isArray(d.s)) { const s = unpack(d.s); s.f = num(d.s[11], 0, 255) | 0; o.car.push(num(d.s[0], 0, 1e8) / 1000, s, now); }
       const r = d.r && typeof d.r === 'object' ? d.r : null; o.race = r && typeof r.i === 'string' ? { i: r.i.slice(0, 8), k: String(r.k), l: num(r.l, 1, 5, 1) | 0, host: r.h === 1, c: num(r.c, -1, 600) / 10, at: now, g: Array.isArray(r.g) ? r.g.filter(x => typeof x === 'string').slice(0, 8) : null, p: num(r.p, -100, 5e4), d: num(r.d, 0, 4e5) / 100 } : null;
       if (o.race && o.race.host && Array.isArray(r.a)) r.a.slice(0, 5).forEach((a, i) => { if (!Array.isArray(a)) return; const g = o.ai[i] ||= new Ghost(this.g.info), s = unpack(a); s.f = 0; g.as(CARS[num(a[11], 0, 3) | 0]); g.prog = num(a[12], -200, 5e4); g.done = num(a[13], 0, 4e5) / 100; g.push(num(a[0], 0, 1e8) / 1000, s, now); }); else if (!o.race) o.ai = [];

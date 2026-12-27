@@ -1,9 +1,9 @@
 // Draws the country across the bay: ground, roads, bridges, meadows full of grass, and forests as far as you can see.
 import * as THREE from 'three';
-import { U, LAYER, lit, inject } from './gfx.js?v=1798395687';
-import { S, M } from './materials.js?v=1798395687';
-import { gather, DEPTH } from './world.js?v=1798395687';
-import { X0, Z0, STEP, NX, NZ, SEA, NODES, STRIP } from './land.js?v=1798395687';
+import { U, LAYER, lit, inject } from './gfx.js?v=1798398981';
+import { S, M } from './materials.js?v=1798398981';
+import { gather, DEPTH } from './world.js?v=1798398981';
+import { X0, Z0, STEP, NX, NZ, SEA, NODES, STRIP } from './land.js?v=1798398981';
 const V3 = THREE.Vector3, { sin, cos, min, max, floor, ceil, hypot, PI, round } = Math, clamp = (v, a, b) => v < a ? a : v > b ? b : v, VH = '#include <common>', VB = '#include <begin_vertex>';
 const mesh = (scene, g, m, layers = [0], o = {}) => { const e = new THREE.Mesh(g, m); e.layers.disableAll(); layers.forEach(l => e.layers.enable(l)); e.matrixAutoUpdate = false; Object.assign(e, o); scene.add(e); return e; };
 
@@ -127,6 +127,6 @@ export class Country {
   update(cam, q, P, dt) {
     const x = cam.position.x, z = cam.position.z, k = q.lod, here = z > 180, B = { low: 0, medium: 15000, high: 34000, ultra: 60000 }[q.label.toLowerCase()] ?? 0; for (const t of this.tiles) { const d = hypot(t.cx - x, t.cz - z) - 90, l = d < 190 * k ? 0 : d < 520 * k ? 1 : 2; if (l !== t.l) { t.l = l; t.g.setDrawRange(...t.r[l]); } }
     this.u.uGR.value = q.label === 'Ultra' ? 58 : q.label === 'High' ? 46 : 32; this.gg.instanceCount = B; this.blades.visible = B > 0; const f = new V3(); cam.getWorldDirection(f); this.u.uGCam.value.set(x + f.x * this.u.uGR.value * .62, 0, z + f.z * this.u.uGR.value * .62); if (P) this.u.uCar.value.set(P.x, P.y, P.z, 1);
-    if (this.lim) this.lim.value = 420 * q.props - 2; for (const e of this.brs) e.visible = z > 150 && z < 1000; const near = z > 300; for (const t of this.turn) { t.H.rotation.z += t.sp * dt; } if (this.beam) { this.beam.visible = U.uNight.value > .15; this.beam.rotation.y += dt * .7; }
+    if (this.lim) this.lim.value = 420 * q.props - 2; for (const e of this.brs) e.visible = z > 150 && z < 1000; const near = z > 300; for (const t of this.turn) { t.H.rotation.z += t.sp * dt; } if (this.beam) { this.beam.visible = U.uNight.value > .15 && !this.dark; this.beam.rotation.y += dt * .7; }
   }
 }

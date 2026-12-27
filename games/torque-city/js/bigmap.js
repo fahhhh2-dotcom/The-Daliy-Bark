@@ -1,12 +1,12 @@
 // The full map: M opens it. Pick a place for directions, or go there right away.
-import { $, save } from './ui.js?v=1798395687';
-import { bright } from './net.js?v=1798395687';
+import { $, save } from './ui.js?v=1798398981';
+import { bright } from './net.js?v=1798398981';
 const { min, max, abs, hypot, round } = Math, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export const SIGHTS = [['Night Owl Bridge', 165, 600], ['Willow Village', 440, 1080], ['Red Barn Farm', 190, 1200], ['Old Windmill', 60, 1150], ['River Jump', 20, 1040], ['Owl Mountain', -430, 1800], ['Mirror Lake', -40, 1560], ['Lighthouse', 705, 1290], ['Wind Farm', 560, 1420], ['Airfield', 445, 1985], ['Beach Huts', -680, 1070]];
 
 export class BigMap {
   constructor(g, places) {
-    this.g = g; this.cv = $('bm'); this.c = this.cv.getContext('2d'); this.P = [...SIGHTS.map(([n, x, z]) => ({ n, x, z, land: true })), ...Object.values(places).map(([n, x, z]) => ({ n: n[0].toUpperCase() + n.slice(1), x, z }))]; this.k = 0; this.cx = 0; this.cz = 900; this.sel = null; this.F = []; const cv = this.cv, T = this.T = new Map(); let moved = 0, d0 = 0;
+    this.g = g; this.cv = $('bm'); this.c = this.cv.getContext('2d'); this.P = [...SIGHTS.map(([n, x, z]) => ({ n, x, z, land: true })), ...Object.values(places).filter(p => p[2] < 430).map(([n, x, z]) => ({ n: n[0].toUpperCase() + n.slice(1), x, z }))]; this.k = 0; this.cx = 0; this.cz = 900; this.sel = null; this.F = []; const cv = this.cv, T = this.T = new Map(); let moved = 0, d0 = 0;
     const at = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     cv.addEventListener('wheel', (e) => { e.preventDefault(); this.zoom(Math.exp(-e.deltaY * .0014), ...at(e)); }, { passive: false }); cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); T.set(e.pointerId, at(e)); moved = 0; });
     cv.addEventListener('pointermove', (e) => { const a = T.get(e.pointerId); if (!a) return; const b = at(e); if (T.size > 1) { T.set(e.pointerId, b); const [p, q] = [...T.values()], d = hypot(p[0] - q[0], p[1] - q[1]); if (d0) this.zoom(d / d0, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2); d0 = d; moved = 99; return; } const A = this.world(...a), B = this.world(...b); this.cx += A[0] - B[0]; this.cz += A[1] - B[1]; moved += hypot(b[0] - a[0], b[1] - a[1]); T.set(e.pointerId, b); this.draw(); });
@@ -28,7 +28,7 @@ export class BigMap {
   world(a, b) { const { k } = this; a = (a - this.W / 2) / k; b = (b - this.H / 2) / k; return this.wide ? [this.cx - b, this.cz + a] : [this.cx + a, this.cz + b]; }
   zoom(f, a, b) { const w = this.world(a, b); this.k = clamp(this.k * f, this.k0, this.k0 * 9); const v = this.world(a, b); this.cx += w[0] - v[0]; this.cz += w[1] - v[1]; this.draw(); }
   pick(p, go) { this.sel = p; if (go) { this.k = max(this.k, this.k0 * 2.2); this.cx = p.x; this.cz = p.z; } this.info(); this.draw(); }
-  info() { const s = this.sel, g = this.g; $('bm-card').hidden = !s; if (!s) return; $('bm-name').textContent = s.n; $('bm-far').textContent = this.far(s); $('bm-now').hidden = g.mode !== 'free' || g.jobs.hot; $('bm-go').hidden = g.mode !== 'free'; $('bm-clear').hidden = !g.mark; }
+  info() { const s = this.sel, g = this.g; $('bm-card').hidden = !s; if (!s) return; $('bm-name').textContent = s.n; $('bm-far').textContent = this.far(s); const quest = g.jobs.m && g.jobs.m.free; $('bm-now').hidden = g.mode !== 'free' || g.jobs.hot; $('bm-go').hidden = g.mode !== 'free' && !quest; $('bm-clear').hidden = !g.mark; }
   draw() {
     const c = this.c, { k, d } = this, g = this.g, m = g.map, P = g.P; this.cx = clamp(this.cx, -900, 900); this.cz = clamp(this.cz, -520, 2400); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#1c4358'; c.fillRect(0, 0, this.cv.width, this.cv.height); const o = this.scr(0, 0); if (this.wide) c.setTransform(0, -k * d, k * d, 0, o[0] * d, o[1] * d); else c.setTransform(k * d, 0, 0, k * d, o[0] * d, o[1] * d);
     c.imageSmoothingEnabled = true; c.save(); c.beginPath(); c.rect(-460, -420, 920, 776); c.clip(); c.drawImage(m.base, -500, -500, 1000, 1000); c.restore(); c.drawImage(m.land, ...m.lb); if (m.strip) { c.fillStyle = '#85878a'; c.fillRect(m.strip.x0, m.strip.z - 17, m.strip.x1 - m.strip.x0, 34); }

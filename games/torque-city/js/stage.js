@@ -1,7 +1,7 @@
 // The stage: renderer, times of day, quality presets and the order things are drawn each frame.
 import * as THREE from 'three';
-import { U, LAYER, Sky, Shadows, Post, Q } from './gfx.js?v=1798395687';
-import { M, S } from './materials.js?v=1798395687';
+import { U, LAYER, Sky, Shadows, Post, Q } from './gfx.js?v=1798398981';
+import { M, S } from './materials.js?v=1798398981';
 const V3 = THREE.Vector3;
 const dir = (elev, az) => new V3(Math.cos(elev * Math.PI / 180) * Math.sin(az * Math.PI / 180), Math.sin(elev * Math.PI / 180), Math.cos(elev * Math.PI / 180) * Math.cos(az * Math.PI / 180)).normalize();
 
@@ -12,6 +12,8 @@ export const TIMES = {
   night: { label: 'Night', sun: dir(38, 140), mie: 4e-6, power: .035, nightSky: 1.0, cloud: .44, cloudDens: .9, cloudX: .57, cloudY: .23, disc: 0xdfe8ff, discPower: 5, discSize: .99990, stars: .9, ground: [.022, .019, .018], light: [.50, .64, 1], lightI: .30, bounce: [.050, .040, .034], wall: [.030, .025, .024], fog: [.00115, 70, 1.0], night: 1, wet: .55, rain: 0, env: 1.25, exp: 1.30, key: .26, sat: 1.10, gain: [1.0, .99, 1.03], lift: [.002, .004, .012], contrast: .18, bloom: .085, rays: 0, vig: .45 },
   rain: { label: 'Rainy evening', sun: dir(26, 230), mie: 2.2e-5, power: 2.4, nightSky: .8, cloud: .86, cloudDens: 1.6, cloudX: .77, cloudY: .53, disc: 0x000000, discPower: 0, stars: 0, ground: [.05, .052, .058], light: [.62, .74, 1], lightI: .30, bounce: [.058, .056, .060], wall: [.050, .052, .058], fog: [.0030, 110, 1.0], night: .90, wet: 1, rain: 1, env: 1.5, exp: 1.22, key: .26, sat: 1.05, gain: [.97, 1.0, 1.05], lift: [.004, .008, .016], contrast: .16, bloom: .080, rays: 0, vig: .45 },
 };
+/** Only for missions: a green-black sky with a storm in it. */
+Object.defineProperty(TIMES, 'storm', { enumerable: false, value: { label: '', sun: dir(20, 232), mie: 2.0e-5, power: 6.2, nightSky: .35, cloud: .93, cloudDens: 1.9, cloudX: .37, cloudY: .73, disc: 0x000000, discPower: 0, stars: 0, ground: [.085, .092, .084], light: [.74, .88, .76], lightI: 1.5, bounce: [.150, .164, .140], wall: [.095, .104, .094], fog: [.00105, 260, 1.0], night: .30, wet: .8, rain: .55, env: 1.5, exp: 1.10, key: .34, sat: .98, gain: [.97, 1.03, .96], lift: [.004, .008, .006], contrast: .17, bloom: .050, rays: 0, vig: .42 } });
 // ---------------------------------------------------------------- a whole day, driven by the clock so everybody sees the same sky
 const DAY = 720, LIT = .60, { sin, PI, floor, min, max, pow, abs } = Math, sm = (a, b, x) => { const t = min(1, max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, mixN = (a, b, t) => a + (b - a) * t;
 const flat = (n) => { const t = TIMES[n], c = new THREE.Color(t.disc); return { ...t, label: '', sun: null, disc: [c.r, c.g, c.b], discSize: t.discSize ?? .99994 }; };
@@ -116,7 +118,7 @@ export class Stage {
       // mirror camera under the road
       const m = this.mcam, p = cam.position, d = new V3(); cam.getWorldDirection(d); const u = new V3(0, 1, 0).applyQuaternion(cam.quaternion); m.position.set(p.x, -p.y, p.z); m.up.set(u.x, -u.y, u.z).negate(); m.lookAt(p.x + d.x, -p.y - d.y, p.z + d.z); m.projectionMatrix.copy(cam.projectionMatrix); m.projectionMatrixInverse.copy(cam.projectionMatrixInverse); m.updateMatrixWorld();
       U.uReflM.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(m.projectionMatrix).multiply(m.matrixWorldInverse);
-      const on = U.uReflOn.value; U.uReflOn.value = 0; world.groundMeshes.forEach(g => g.visible = false); r.setRenderTarget(this.mirror); r.clear(); r.render(this.scene, m); world.groundMeshes.forEach(g => g.visible = true); U.uReflOn.value = 1;
+      const on = U.uReflOn.value; U.uReflOn.value = 0; const tiles = world.country ? world.country.tiles : []; world.groundMeshes.forEach(g => g.visible = false); for (const t of tiles) t.m.visible = false; U.uRefl.value = null; r.setRenderTarget(this.mirror); r.clear(); r.render(this.scene, m); world.groundMeshes.forEach(g => g.visible = true); for (const t of tiles) t.m.visible = true; U.uRefl.value = this.mirror.texture; U.uReflOn.value = 1;
     } else U.uReflOn.value = 0;
     world.cull(cam, q); this.post.aim(cam);
     r.setRenderTarget(this.post.main); r.clear(); r.render(this.scene, cam);

@@ -1,8 +1,8 @@
 // Car models: turns the Blender files into fast geometry, the player's detailed car, and batched traffic.
 import * as THREE from 'three';
-import { U, LAYER, lit } from './gfx.js?v=1798395687';
-import { paint, trim, carGlass } from './materials.js?v=1798395687';
-import { gather, mergeParts, DEPTH } from './world.js?v=1798395687';
+import { U, LAYER, lit } from './gfx.js?v=1798398981';
+import { paint, trim, carGlass } from './materials.js?v=1798398981';
+import { gather, mergeParts, DEPTH } from './world.js?v=1798398981';
 
 export const SPECS = {
   gt: { name: 'Vesper GT', kind: 'Grand tourer', blurb: 'Balanced and quick. Easy to place in a corner.', top: 80, power: 21.5, grip: 1.86, drift: .95, brake: 12.5, mass: 1500, color: '#a30f14', engine: { cyl: 8, idle: 850, red: 7400, tone: .9, rough: .35 }, bars: [.78, .80, .82, .72] },
@@ -11,6 +11,8 @@ export const SPECS = {
   truck: { name: 'Ridgeback 4x4', kind: 'Off-road pickup', blurb: 'Heavy, tall and unbothered by curbs, grass or other cars.', top: 62, power: 17.5, grip: 1.55, drift: .9, brake: 10.5, mass: 2700, color: '#3c4a38', engine: { cyl: 6, idle: 650, red: 4800, tone: .55, rough: .7 }, bars: [.52, .62, .60, .70], offroad: 1 },
   bike: { name: 'Nightjar 1000', kind: 'Superbike', blurb: 'Leans, lifts its front wheel and fits through gaps no car can. Do not hit things.', top: 90, power: 25.5, grip: 1.80, drift: .8, brake: 12.0, mass: 330, color: '#e0a800', engine: { cyl: 4, idle: 1500, red: 13500, tone: 1.6, rough: .2, k: .72 }, bars: [.94, .99, .76, .52], bike: 1 },
 };
+// not for sale: Officer Bell lends it to you
+Object.defineProperty(SPECS, 'police', { enumerable: false, value: { name: 'Police Interceptor', kind: 'On duty', blurb: '', top: 86, power: 25, grip: 2.0, drift: .8, brake: 14, mass: 1750, color: '#0d0e11', engine: { cyl: 8, idle: 750, red: 6800, tone: .8, rough: .4 }, bars: [.8, .8, .8, .5] } });
 const TR = { BlackTrim: [.012, .012, .013, .55, 0, 0], BlackGloss: [.008, .008, .009, .10, 0, 0], Gap: [.003, .003, .003, .95, 0, 0], Rubber: [.020, .020, .021, .84, 0, 0], Rim: [.52, .53, .55, .24, 1, 0], RimDark: [.045, .045, .05, .32, .85, 0], Chrome: [.82, .83, .85, .07, 1, 0], BrakeDisc: [.32, .31, .30, .36, 1, 0], Caliper: [.62, .03, .02, .35, 0, 0], Interior: [.022, .021, .021, .8, 0, 0], Leather: [.12, .05, .022, .55, 0, 0], LightFront: [.6, .62, .66, .2, 0, 1], LightRear: [.42, .012, .010, .28, 0, 2], LightAmber: [.7, .28, .02, .3, 0, 3], LightReverse: [.75, .75, .75, .22, 0, 4], Plate: [.78, .79, .76, .5, 0, 0], PlateText: [.03, .05, .18, .5, 0, 0], Carbon: [.020, .021, .023, .28, 0, 0], Underbody: [.010, .010, .010, .9, 0, 0], Helmet: [.75, .75, .78, .2, 0, 0], Suit: [.05, .06, .09, .8, 0, 0], BusSign: [.8, .4, .05, .5, 0, 5], Gold: [.70, .40, .09, .24, 1, 0], Titan: [.40, .36, .34, .27, 1, 0], Frame: [.15, .155, .165, .34, .85, 0], Leathers: [.022, .023, .027, .46, 0, 0], LeathersW: [.62, .62, .61, .48, 0, 0], Glove: [.022, .022, .026, .60, 0, 0], Visor: [.006, .008, .011, .05, .3, 0], Sole: [.03, .03, .03, .9, 0, 0], PoliceW: [.78, .78, .80, .16, 0, 0], PoliceK: [.010, .022, .075, .35, 0, 0], SirenR: [.42, .010, .010, .12, 0, 6], SirenB: [.010, .030, .46, .12, 0, 7], SirenW: [.75, .75, .78, .2, 0, 0] };
 const GL = { Glass: [.010, .012, .014, .60], LensClear: [.85, .88, .9, .12], LensRed: [.30, .006, .006, .62], LensSmoke: [.010, .008, .008, .38] };
 const cls = (n) => { n = n.replace(/\.\d+$/, ''); return n === 'Paint' ? { cls: 'paint' } : n in GL ? { cls: 'glass', g: GL[n] } : { cls: 'trim', t: TR[n] || TR.BlackTrim }; };
@@ -37,7 +39,7 @@ export async function loadCar(L, name) {
 /** Where the driver sits: steering wheel centre, dashboard depth and height, eye. All in the car's own metres: left, up, forward. */
 export const SEAT = {
   gt: { w: [.35, .815, .38], dash: .66, top: .80, eye: [.35, 1.045, .05] }, super: { w: [.33, .715, .46], dash: .74, top: .667, eye: [.33, .855, .18], low: .060, tall: 5.6 },
-  muscle: { w: [.35, .875, .30], dash: .58, top: .86, eye: [.35, 1.105, .02] }, truck: { w: [.38, 1.215, .74], dash: .98, top: 1.20, eye: [.38, 1.575, .30] }, bike: { eye: [0, 1.30, .03], bike: 1 },
+  police: { w: [9, 9, 9], dash: .60, top: .86, eye: [.35, 1.105, .02] }, muscle: { w: [.35, .875, .30], dash: .58, top: .86, eye: [.35, 1.105, .02] }, truck: { w: [.38, 1.215, .74], dash: .98, top: 1.20, eye: [.38, 1.575, .30] }, bike: { eye: [0, 1.30, .03], bike: 1 },
 };
 const HEAD = new THREE.Vector3(0, .876, .468), STEM = new THREE.Vector3(0, Math.cos(.419), -Math.sin(.419));      // steering head of the motorcycle
 const V = Array.from({ length: 6 }, () => new THREE.Vector3()), FWD = new THREE.Vector3(0, 0, 1);
@@ -85,9 +87,9 @@ export class HeroCar {
     add(this.body, g.body.paint, this.mp, LAYER.MAIN); const seat = this.seat = SEAT[name], [cab, whl, ax] = liftWheel(g.body.trim, seat.w); add(this.body, cab, this.mt, LAYER.MAIN); this.rim = add(this.body, whl, this.mt, LAYER.MAIN); this.rim.userData.own = true; this.rim.matrixAutoUpdate = false; this.ax = ax; this.turn = 0; if (this.gauge) { this.body.add(this.gauge.a, this.gauge.b); this.gauge.place(seat); } const gm = add(this.body, g.body.glass, this.mg, LAYER.MAIN); gm.renderOrder = 5;
     add(this.lite, g.low.paint, this.mp, LAYER.LITE); add(this.lite, g.low.trim, this.mt, LAYER.LITE); for (const k of ['paint', 'trim']) { const m = new THREE.Mesh(g.low[k], DEPTH.solid); this.proxy.add(m); }
     for (const [f, s] of [[1, 1], [1, -1], [0, 1], [0, -1]]) {
-      const piv = new THREE.Group(), spin = new THREE.Group(), side = new THREE.Group(); side.rotation.y = s < 0 ? Math.PI : 0; piv.add(side); side.add(spin); add(spin, g.wheel.trim, this.mt, LAYER.MAIN); const cal = add(side, g.caliper.trim, this.mt, LAYER.MAIN); if (s < 0) cal.scale.z = -1;
+      const piv = new THREE.Group(), spin = new THREE.Group(), side = new THREE.Group(); side.rotation.y = s < 0 ? Math.PI : 0; piv.add(side); side.add(spin); add(spin, g.wheel.trim, this.mt, LAYER.MAIN); if (g.caliper && g.caliper.trim) { const cal = add(side, g.caliper.trim, this.mt, LAYER.MAIN); if (s < 0) cal.scale.z = -1; }
       piv.position.set(s * (f ? I.track_f : I.track_r), I.rw, f ? I.xf : I.xr); this.root.add(piv); this.wheels.push({ piv, spin, f, s, x: piv.position.x, z: piv.position.z });
-      const pr = new THREE.Mesh(g.wheelLow.trim, DEPTH.solid); pr.position.copy(piv.position); if (s < 0) pr.rotation.y = Math.PI; this.proxy.add(pr); add(this.lite, g.wheelLow.trim, this.mt, LAYER.LITE).position.copy(piv.position);
+      const wl = (g.wheelLow && g.wheelLow.trim) || g.wheel.trim, pr = new THREE.Mesh(wl, DEPTH.solid); pr.position.copy(piv.position); if (s < 0) pr.rotation.y = Math.PI; this.proxy.add(pr); add(this.lite, wl, this.mt, LAYER.LITE).position.copy(piv.position);
     }
     this.half = [(I.max[1] - I.min[1]) / 2 * .95, (I.max[0] - I.min[0]) / 2, (I.max[0] + I.min[0]) / 2]; return this;
   }

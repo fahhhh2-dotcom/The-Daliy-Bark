@@ -1,22 +1,22 @@
 // Torque City: boot, game loop, cameras, modes and menus.
 import * as THREE from 'three';
-import { U, LAYER, lit } from './gfx.js?v=1798395687';
-import { Stage, TIMES, QUALITY, guess } from './stage.js?v=1798395687';
-import { S } from './materials.js?v=1798395687';
-import { World, Loader, gather, mergeParts } from './world.js?v=1798395687';
-import { SPECS, HeroCar, Fleet, loadCar } from './cars.js?v=1798395687';
-import { Vehicle, carVsCar, clamp, lerp, sm, wrap } from './vehicle.js?v=1798395687';
-import { Roads, Traffic, Racer, Path } from './traffic.js?v=1798395687';
-import { FX } from './fx.js?v=1798395687';
-import { Net, cleanName, bright } from './net.js?v=1798395687';
-import { cleanCode } from './link.js?v=1798395687';
-import { Rivals, LOOPS, PARTS, cash, earn, fitted, price, buy, tuned } from './rivals.js?v=1798395687';
-import { Sound } from './audio.js?v=1798395687';
-import { Damage } from './damage.js?v=1798395687';
-import { Airbags } from './airbag.js?v=1798395687';
-import { BigMap } from './bigmap.js?v=1798395687';
-import { Jobs, STORY, PLACES } from './missions.js?v=1798395687';
-import { $, save, store, seg, Input, KEYS, PADKEYS, Dash, MiniMap, clock, nth, fullscreen } from './ui.js?v=1798395687';
+import { U, LAYER, lit } from './gfx.js?v=1798398981';
+import { Stage, TIMES, QUALITY, guess } from './stage.js?v=1798398981';
+import { S } from './materials.js?v=1798398981';
+import { World, Loader, gather, mergeParts } from './world.js?v=1798398981';
+import { SPECS, HeroCar, Fleet, loadCar } from './cars.js?v=1798398981';
+import { Vehicle, carVsCar, clamp, lerp, sm, wrap } from './vehicle.js?v=1798398981';
+import { Roads, Traffic, Racer, Path } from './traffic.js?v=1798398981';
+import { FX } from './fx.js?v=1798398981';
+import { Net, cleanName, bright } from './net.js?v=1798398981';
+import { cleanCode } from './link.js?v=1798398981';
+import { Rivals, LOOPS, PARTS, cash, earn, fitted, price, buy, tuned } from './rivals.js?v=1798398981';
+import { Sound } from './audio.js?v=1798398981';
+import { Damage } from './damage.js?v=1798398981';
+import { Airbags } from './airbag.js?v=1798398981';
+import { BigMap } from './bigmap.js?v=1798398981';
+import { Jobs, STORY, PLACES } from './missions.js?v=1798398981';
+import { $, save, store, seg, Input, KEYS, PADKEYS, Dash, MiniMap, clock, nth, fullscreen } from './ui.js?v=1798398981';
 
 const V3 = THREE.Vector3, { sin, cos, abs, min, max, hypot, atan2, PI } = Math, body = document.body;
 const TOTAL = 22430000;       // bytes of models and textures, for an honest loading bar
@@ -30,7 +30,7 @@ const ROUTES = {
 };
 const PRIZE = [500, 300, 180, 100, 60, 30];       // for a lap of about a mile, by finishing place
 const RIVALS = [['super', 'Vega', [.62, .30, .01], 1.0], ['gt', 'Marlow', [.03, .10, .33], .97], ['muscle', 'Dutch', [.03, .03, .035], .95], ['gt', 'Ines', [.65, .66, .68], .93], ['super', 'Kobi', [.04, .28, .12], .92]];
-const EXH = { gt: [[.435, .318, -2.23], [-.435, .318, -2.23], [.535, .318, -2.23], [-.535, .318, -2.23]], super: [[0, .466, -2.19], [.15, .466, -2.19], [-.15, .466, -2.19]], muscle: [[.5, .262, -2.37], [-.5, .262, -2.37]], truck: [[-.62, .415, -2.92]], bike: [[-.239, .568, -.76]] };
+const EXH = { gt: [[.435, .318, -2.23], [-.435, .318, -2.23], [.535, .318, -2.23], [-.535, .318, -2.23]], super: [[0, .466, -2.19], [.15, .466, -2.19], [-.15, .466, -2.19]], muscle: [[.5, .262, -2.37], [-.5, .262, -2.37]], truck: [[-.62, .415, -2.92]], bike: [[-.239, .568, -.76]], police: [[.52, .30, -2.42], [-.52, .30, -2.42]] };
 const STEPS = [['high', 1], ['high', .86], ['medium', 1], ['medium', .86], ['low', 1], ['low', .86], ['low', .78]];      // automatic graphics, best first
 const SHOW = { x: 60, z: 52, yaw: PI };        // where the car waits behind the menus
 
@@ -46,7 +46,7 @@ class Game {
     $('view').addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.fail('The graphics driver stopped. Reload the page to carry on, or pick a lower graphics setting.'); });
     const L = this.L = new Loader('assets/', (p) => { $('bar').style.width = (p * 96).toFixed(1) + '%'; }); L.total = TOTAL;
     try {
-      const w = this.w = new World(st.scene, st.shadows, L); const info = await L.json('cars.json'); this.info = info; if (!SPECS[save.car]) save.car = 'gt';
+      const w = this.w = new World(st.scene, st.shadows, L); const info = await L.json('cars.json'); this.info = info; if (save.was) { save.car = save.was; delete save.was; } if (!Object.keys(SPECS).includes(save.car)) save.car = 'gt';
       this.fleet = new Fleet(st, info); await Promise.all([w.load(st.q), loadCar(L, save.car), ...['sedan', 'hatch', 'suv', 'van', 'bus'].map(n => this.fleet.type(L, n)), L.glb('models/extras.json').then(r => { this.xr = r; }), L.glb('models/people.json').then(r => { this.people = r; }), L.glb('models/folk.json').then(r => { this.folk = r; }), L.glb('models/items.json').then(r => { this.items = r; }), L.json('models/airbag.json').then(r => { this.bags = new Airbags(r); })]);
       if (window.owlState === 'play') await window.owlShow;      // the heavy part waits for the studio clip, so that it runs smoothly
       $('loadmsg').textContent = 'Lighting the streets'; await new Promise(r => setTimeout(r, 30));
@@ -59,7 +59,7 @@ class Game {
     if (window.owlShow) { await window.owlShow; if (window.owlHeard) this.sound.start(); }
     this.last = performance.now(); this.slow = 0; this.warm = 0; requestAnimationFrame((t) => this.loop(t)); this.screen('menu'); const invited = () => { this.from = 'menu'; this.screen('online'); this.who(true); }, inv = this.net.web && (this.net.on || this.net.why === 'join'); if (!save.profile) { this.after = inv ? invited : null; this.profile(true); } else if (inv) invited(); if (window.Arcade) Arcade.onChange(() => { if (this.scr === 'profile') this.accountNote(); });
     if (prev && prev.mode === 'free') { this.free(); this.P.reset(prev.x, prev.z, prev.yaw); } this.ready = true;
-    setInterval(() => this.news(), 60000); $('m-new').onclick = () => location.reload(); this.sound.bring('assets/snd/').catch(() => {}); for (const n of Object.keys(SPECS)) if (n !== save.car) loadCar(L, n).catch(() => {});     // fetch the other cars quietly
+    L.glb('models/story.json').then(r => { this.jobs.more = r; }).catch(() => {}); setInterval(() => this.news(), 60000); $('m-new').onclick = () => location.reload(); this.sound.bring('assets/snd/').catch(() => {}); for (const n of Object.keys(SPECS)) if (n !== save.car) loadCar(L, n).catch(() => {});     // fetch the other cars quietly
   }
   /** The website gets updates often: say so in the menu instead of leaving old copies running. */
   async news() { if (!window.TQB || (this.scr !== 'menu' && this.scr !== 'pause')) return; try { const d = await (await fetch('version.json', { cache: 'no-store' })).json(); $('m-new').hidden = !d.v || d.v === window.TQB; } catch (e) { /* offline */ } }
@@ -125,9 +125,9 @@ class Game {
   }
   /** Start collecting people for a race while driving around. */
   gather() { this.net.invite(); this.free(); }
-  updateNames() { $('m-car').textContent = SPECS[save.car].name + (save.cash ? ', ' + cash(save.cash) : ''); const n = this.jobs.next, k = min(STORY.length, save.story || 0); $('m-st').textContent = k >= STORY.length ? 'King of Torque City' : `Mission ${k + 1}: ${n.n}`; $('m-me').firstChild.style.background = save.hue || '#ffffff'; $('m-me').lastChild.textContent = `${save.name}, level ${this.jobs.level().n}`; }
+  updateNames() { $('m-car').textContent = SPECS[save.car].name + (save.cash ? ', ' + cash(save.cash) : ''); const n = this.jobs.next, k = min(STORY.length, save.story || 0); $('m-st').textContent = k >= STORY.length ? 'You are the Night Owl' : `Mission ${k + 1}: ${n.n}`; $('m-me').firstChild.style.background = save.hue || '#ffffff'; $('m-me').lastChild.textContent = `${save.name}, level ${this.jobs.level().n}`; }
   storyList() {
-    const J = this.jobs, k = save.story || 0, L = J.level(); $('y-list').replaceChildren(...STORY.map((d, i) => { const b = document.createElement('button'), n = document.createElement('em'), t = document.createElement('b'), s = document.createElement('span'), st = (save.stars || {})[d.id] || 0; b.type = 'button'; n.textContent = i + 1; t.textContent = i > k ? 'Locked' : d.n; s.textContent = i > k ? 'Finish the one before' : st ? '★'.repeat(st) + '☆'.repeat(3 - st) : 'Pays ' + cash(d.pay); if (st) s.className = 'st'; if (i === k) b.className = 'now'; b.disabled = i > k; b.append(n, t, s); b.onclick = () => { this.sound.start(); this.sound.blip(); J.start(d); }; return b; }));
+    const J = this.jobs, k = save.story || 0, L = J.level(); $('y-list').replaceChildren(...STORY.flatMap((d, i) => { const b = document.createElement('button'), n = document.createElement('em'), t = document.createElement('b'), s = document.createElement('span'), st = (save.stars || {})[d.id] || 0; b.type = 'button'; n.textContent = i + 1; t.textContent = i > k ? 'Locked' : d.n; s.textContent = i > k ? 'Finish the one before' : st ? '★'.repeat(st) + '☆'.repeat(3 - st) : 'Pays ' + cash(d.pay); if (st) s.className = 'st'; if (i === k) b.className = 'now'; b.disabled = i > k; b.append(n, t, s); b.onclick = () => { this.sound.start(); this.sound.blip(); J.start(d); }; if (!d.ch) return [b]; const h = document.createElement('p'); h.textContent = d.ch; return [h, b]; }));
     $('y-go').textContent = k >= STORY.length ? 'Play the last one' : `Play mission ${k + 1}`; $('y-lv').textContent = `Driver level ${L.n}`; $('y-xp').textContent = `${L.have} of ${L.need} to the next level`; $('y-day').replaceChildren(...J.daily().map(c => { const d = document.createElement('div'), s = document.createElement('span'), i = document.createElement('i'), f = document.createElement('b'); s.textContent = c.t + (c.have >= c.n ? ' ✓' : c.n > 1 ? `, ${Math.floor(c.have).toLocaleString('en-US')} so far` : ''); f.style.width = min(1, c.have / c.n) * 100 + '%'; i.append(f); d.append(s, i); return d; })); $('y-more').textContent = `Gold coins found: ${(save.coins || []).length} of 20. In free drive, look for people with gold markers: taxi rides (T), parcels (P) and dares (!).`;
   }
   // ---------------------------------------------------------------- who you are
@@ -223,7 +223,7 @@ class Game {
   /** The music follows what is happening: muffled behind menus, hard in races, hardest with the police behind you. */
   tune() {
     const s = this.sound, J = this.jobs, q = J.m && J.m.s, here = this.scr === 'drive' && this.mode !== 'menu', set = here && !this.go && !this.over && !J.film && this.count > .6 && this.count < 6; if (set && !this.led) { this.led = true; s.lead(this.count - .6); } else if (!set && this.led) { this.led = false; if (this.go) s.onGo(); }
-    s.mood(!here ? 'menu' : J.hot || (q && q.do === 'lose') ? 'chase' : set || (!this.over && (this.mode === 'race' || this.mode === 'rush' || (q && !J.film && (q.do === 'beat' || q.do === 'ram' || J.m.left > 0)))) ? 'race' : 'drive', { talk: !!J.line, end: this.over, daze: this.daze > 0, last: this.mode === 'race' && this.laps > 1 && this.pLap === this.laps - 1 && !this.over });
+    s.mood(!here ? 'menu' : J.hot || (q && (q.do === 'lose' || q.flee)) ? 'chase' : set || (!this.over && (this.mode === 'race' || this.mode === 'rush' || (q && !J.film && (['beat', 'ram', 'storm', 'plane', 'keep', 'gates', 'guard', 'dunk'].includes(q.do) || J.m.left > 0)))) ? 'race' : 'drive', { talk: !!J.line, end: this.over, daze: this.daze > 0, last: this.mode === 'race' && this.laps > 1 && this.pLap === this.laps - 1 && !this.over });
   }
   /** Keep the game smooth: watch the usual frame time, go down a step when it is too slow, and back up when there is room. */
   govern(real, dt) {
@@ -246,13 +246,14 @@ class Game {
     const y0 = this.w.height(P.x, P.z); P.y = y0; const tx = P.x, tz = P.z, ty = y0 + (g ? (innerHeight < 470 ? -.35 : wide ? .32 : -1.5) : .72); cam.position.set(tx + sin(yaw) * r, y0 + h, tz + cos(yaw) * r); const side = !g && wide ? 1.75 : 0; cam.lookAt(tx + cos(yaw) * -side, ty, tz + sin(yaw) * side); this.cp.copy(cam.position); st.focus.set(P.x, y0, P.z); this.clockT += dt;
     this.tr.update(dt, this.beat(), P, [P], U.uNight.value); this.city = this.net.cityCars(dt); this.drawCars(P, dt); this.look2 = { blur: 0, aberr: 0, rush: 0, lens: .5 }; this.fx.update(dt, this.cv.set(0, 0, 0)); this.dimLamps(0); for (const f of this.flames) f.visible = false; this.sound.frame({ rpm: P.s.engine.idle, load: 0, speed: 0, slip: 0, rain: U.uRain.value, nitro: false, on: this.scr !== 'settings', surf: 0 }); this.sound.ctx && this.sound.eOut && this.sound.eOut.gain.setTargetAtTime(0, this.sound.ctx.currentTime, .05);
   }
-  dimLamps(brake) { const n = U.uNight.value > .3 ? 1 : 0, l = this.hero.lamps, P = this.P; l.set(n, n * .6, brake, P.gear === 0 && P.vf < -.4 ? 1 : 0); this.hero.pose(P2(P, this.w)); const f = this.info[save.car], s = sin(P.yaw), c = cos(P.yaw), z = f.max[0] - .1; U.uHeadP.value.set(P.x + s * z, P.y + (save.car === 'truck' ? 1.0 : .66), P.z + c * z, n * 26); U.uHeadD.value.set(s, -.035, c).normalize(); }
+  dimLamps(brake) { const n = U.uNight.value > .3 ? 1 : 0, l = this.hero.lamps, P = this.P; l.set(n, n * .6, brake, P.gear === 0 && P.vf < -.4 ? 1 : 0); if (save.car === 'police') l.x = this.jobs.duty ? 2 : n; this.hero.pose(P2(P, this.w)); const f = this.info[save.car], s = sin(P.yaw), c = cos(P.yaw), z = f.max[0] - .1; U.uHeadP.value.set(P.x + s * z, P.y + (save.car === 'truck' ? 1.0 : .66), P.z + c * z, n * 26); U.uHeadD.value.set(s, -.035, c).normalize(); }
 
   updateDrive(dt) {
     this.vWas = this.P.speed; if (this.bang) dt = this.crashing(dt); this.swim(dt);
     const P = this.P, w = this.w, st = this.st, fx = this.fx; let I = this.input.read(); I.help = save.help ? 1 : 0; I.quick = clamp(+save.quick || 1, .5, 1.6); if (this.down) I = { ...I, steer: 0, gas: 0, brake: 0, hand: false, boost: false }; this.jam = this.go && !this.over && (I.gas || I.brake) && this.P.speed < 1 && !this.P.air ? (this.jam || 0) + dt : 0; this.horning = !!I.horn && this.scr === 'drive'; this.sound.horn(this.horning); const mates = this.net.driving, city = this.net.cityCars(dt); this.city = city; if (mates.length && (this.mode === 'free' || this.mode === 'job')) this.tr.want = max(8, Math.round(this.st.q.traffic / (1 + mates.length))); this.time0 += this.go ? dt : 0; const env = { wet: U.uWet.value > .3 ? U.uWet.value : 0 };
     if (!this.go) { this.count -= dt; const n = Math.ceil(this.count - .6); if (n !== this.lastC && n <= 3) { this.lastC = n; if (n > 0) { this.dash.msg(String(n), .8, true); this.sound.beep(false); } else { this.dash.msg('GO', .7, true); this.sound.beep(true); this.go = true; } } I = { ...I, steer: 0, brake: 0, hand: true, boost: false, gas: 0 }; P.vx = P.vz = P.r = 0; if (!this.go) P.rpm = lerp(P.rpm, P.s.engine.idle + (this.input.read().gas ? .55 : 0) * (P.s.engine.red - P.s.engine.idle), min(1, dt * 6)); }
     if (this.over) { if (this.mode === 'race') { I = this.pilot.think(dt, this.route, true, null, [], true); I.power = .6; I.gas *= P.speed > 22 ? 0 : 1; } else I = { steer: 0, gas: 0, brake: P.vf > 1 ? .45 : 0, hand: P.speed < 1.5, boost: false }; }
+    { const q = this.jobs.m && this.jobs.m.s; if (q && q.nobrake && !this.over) { if ((I.brake > .1 || I.hand) && P.vf > 2 && (this.nb = (this.nb || 0) - dt) < 0) { this.nb = 1.6; this.dash.msg('No brakes!', .8); this.sound.clunk(); } if (P.vf > 1) I = { ...I, brake: 0, hand: false }; } }
     if (this.jobs.hold) I = { ...I, steer: 0, gas: 0, brake: P.vf > .5 ? 1 : 0, hand: true, boost: false };
     if (!I.boost) this.dry = false; else if (this.nitro <= .015) this.dry = true;      // once it runs out, let go and press again
     P.boost = !!(I.boost && !this.dry && this.go && !this.over && P.vf > -1); if (P.boost) { this.nitro = max(0, this.nitro - dt / (3.3 + .9 * fitted(save.car).nitro)); if (!this.was && !(this.sound.rec && this.sound.rec.boost)) this.sound.whoosh(); I.gas = 1; } else this.nitro = min(1, this.nitro + dt / (30 - 5 * fitted(save.car).nitro)); this.was = P.boost;
@@ -359,7 +360,7 @@ class Game {
   // ---------------------------------------------------------------- cameras
   camera(dt, I) {
     if (this.jobs.film && this.jobs.shoot(dt)) return;
-    const P = this.P, c = this.st.cam, m = this.over ? 1 : save.cam, bk = save.car === 'bike', big = { truck: 1.22, bike: .80 }[save.car] || 1; this.shake *= 1 - min(1, dt * 4.5); const sp = P.speed, vib = this.shake * .16 + (P.boost ? .010 : 0) + max(0, sp - 45) * .0002, jx = (Math.random() - .5) * vib, jy = (Math.random() - .5) * vib; const back = I.back ? PI : 0, tall = c.aspect < .8 ? 1.35 : 1;
+    const P = this.P, c = this.st.cam, m = this.over ? 1 : save.car === 'police' && save.cam === 2 ? 3 : save.cam, bk = save.car === 'bike', big = { truck: 1.22, bike: .80 }[save.car] || 1; this.shake *= 1 - min(1, dt * 4.5); const sp = P.speed, vib = this.shake * .16 + (P.boost ? .010 : 0) + max(0, sp - 45) * .0002, jx = (Math.random() - .5) * vib, jy = (Math.random() - .5) * vib; const back = I.back ? PI : 0, tall = c.aspect < .8 ? 1.35 : 1;
     const first = m === 2 && !back && !this.down; this.hero.inside(first, P, dt, save.units, this.radioFace()); if (first !== this.wasIn) { this.wasIn = first; body.classList.toggle('inside', first); }
     if (first) {      // from the driver's seat: fixed to the car, with a little lean into the bend
       const X = null, q = X ? (X.t < .42 ? X.t * .30 : .126 + (X.t - .42) * .82) : 0, at = (k, v) => { let i = 0; while (i < k.length - 2 && q > k[i + 1]) i++; return lerp(v[i], v[i + 1], sm(k[i], k[i + 1], q)); }, fwd = X ? at([0, .18, .38, .52, .78, 1.05, 2.4], [0, .04, .060, .066, -.02, -.06, -.02]) : 0, nod = X ? at([0, .16, .40, .55, .85, 1.2, 2.4], [0, -1.6, -3.4, -3.2, .6, -.4, 0]) : 0;
