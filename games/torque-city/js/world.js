@@ -2,8 +2,10 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { U, LAYER, lit } from './gfx.js?v=1798390285';
-import { S, M, makeMaterials, noiseTexture, textureArray } from './materials.js?v=1798390285';
+import { U, LAYER, lit } from './gfx.js?v=1798391639';
+import { S, M, makeMaterials, noiseTexture, textureArray } from './materials.js?v=1798391639';
+import { Land, NODES, X0 } from './land.js?v=1798391639';
+import { Country } from './country.js?v=1798391639';
 
 const V3 = THREE.Vector3, D2R = Math.PI / 180;
 export const WALLS = ['brick_red', 'brick_tan', 'brick_dark', 'brick_white', 'limestone', 'granite', 'terracotta', 'concrete', 'stucco', 'panel', 'corrugated', 'wood', 'fabric', 'metal', 'bark', 'roof', 'sidewalk', 'grass'];
@@ -105,16 +107,16 @@ export class World {
     const L = this.L, big = quality.tex, an = quality.aniso, T = 'tex/';
     DEPTH.solid = depthMat(false); DEPTH.leaf = depthMat(true);
     U.uNoise.value = noiseTexture();
-    const [city, mats, kb, kp, gr, vis, lights, ground, rooms, sg, bl, lc, la, wC, wN, gC, gN, rd] = await Promise.all([
+    const [city, mats, kb, kp, gr, vis, lights, ground, rooms, sg, bl, lc, la, wC, wN, gC, gN, rd, kc] = await Promise.all([
       L.json('city.json'), L.json('mats.json'), L.glb('models/kit_buildings.json'), L.glb('models/kit_props.json'), L.glb('models/ground.json'),
       L.tex(T + 'vis.jpg', { srgb: false, flip: false, mips: false }), L.tex(T + 'lights.jpg', { srgb: false, flip: false, mips: false }), L.image(T + 'ground.png'), L.tex(T + 'rooms.jpg', { srgb: false }),
       L.tex(T + 'signs.jpg', { aniso: an }), L.tex(T + 'bills.jpg', { aniso: an }), L.tex(T + 'leaves_c.jpg'), L.tex(T + 'leaves_a.jpg', { srgb: false }),
       textureArray(WALLS.map(n => T + n + '_c.jpg'), big ? 512 : 256, true, an, p => L.image(p)), textureArray(WALLS.map(n => T + n + '_n.jpg'), big ? 512 : 256, false, an, p => L.image(p)),
       textureArray(GROUND.map(n => T + n + '_c.jpg'), big ? 1024 : 512, true, an, p => L.image(p)), textureArray(GROUND.map(n => T + n + '_n.jpg'), big ? 1024 : 512, false, an, p => L.image(p)),
-      textureArray([0, 1, 2, 3, 4, 5].map(k => T + `road${k}.jpg`), big ? 1024 : 512, false, Math.max(an, 4), p => L.image(p))]);
-    this.city = city; this.mats = mats; U.uVis.value = vis; U.uLights.value = lights; M.uRooms.value = rooms; M.uWC.value = wC; M.uWN.value = wN; M.uGC.value = gC; M.uGN.value = gN; M.uRoad.value = rd;
+      textureArray([0, 1, 2, 3, 4, 5].map(k => T + `road${k}.jpg`), big ? 1024 : 512, false, Math.max(an, 4), p => L.image(p)), L.glb('models/country.json')]);
+    this.city = city; this.mats = mats; U.uVis.value = vis; M.uRooms.value = rooms; M.uWC.value = wC; M.uWN.value = wN; M.uGC.value = gC; M.uGN.value = gN; M.uRoad.value = rd;
     M.uTile.value = WALLS.map(n => mats.tile[n]); M.uTileG.value = GROUND.map(n => mats.tile[n]); makeMaterials({ leaves: lc, leavesA: la, signs: sg, bills: bl });
-    this.readGround(ground); this.buildGround(gr); this.buildKit(kb, kp); this.buildSolids();
+    this.land = new Land(); this.join(); U.uLights.value = this.lamps(lights.image); this.readGround(ground); this.buildGround(gr); this.buildKit(kb, kp, kc); this.buildSolids(); this.country = new Country(this, this.land, kc);
   }
 
   /** Material name -> render class and per-vertex data. */
@@ -128,7 +130,7 @@ export class World {
   geo(parts) {
     const o = {}, c8 = (v) => Math.max(0, Math.min(255, Math.round(v * 255)));
     const wall = { aMat: { size: 4, fill: (q, j, a, k) => { a[k] = q.c.l; a[k + 1] = c8(q.c.r / 2); a[k + 2] = c8(q.c.m); a[k + 3] = 0; } }, aTint: { size: 4, fill: (q, j, a, k) => { const ao = q.col ? q.col[j * q.cs] : 1; for (let i = 0; i < 3; i++) a[k + i] = c8(q.c.t[i] * ao * .5); a[k + 3] = q.c.tint ? 255 : 0; } } };
-    const X = { wall, ground: wall, glass: { aWin: { size: 4, fill: (q, j, a, k) => { for (let i = 0; i < 4; i++) a[k + i] = q.col ? c8(q.col[j * q.cs + i]) : [40, 60, 51, 85][i]; } } }, leaf: { aLeaf: { size: 4, fill: (q, j, a, k) => { const b = j * q.cs; a[k] = c8(q.col[b]); a[k + 1] = c8(q.col[b + 2]); a[k + 2] = c8(1 - q.col[b + 1]); a[k + 3] = c8(q.col[b + 3]); } } }, glow: { aKind: { size: 1, type: Float32Array, norm: false, fill: (q, j, a, k) => { a[k] = q.c.k; } } }, cable: { aAxis: { size: 2, type: Float32Array, norm: false, fill: (q, j, a, k) => { a[k] = Math.sign(q.p[j * 3]) * 9; a[k + 1] = Math.round(q.p[j * 3 + 2] / 10) * 10; } } }, road: { aLayer: { size: 1, type: Float32Array, norm: false, fill: (q, j, a, k) => { a[k] = q.c.k; } } } };
+    const X = { wall, ground: wall, glass: { aWin: { size: 4, fill: (q, j, a, k) => { for (let i = 0; i < 4; i++) a[k + i] = q.col ? c8(q.col[j * q.cs + i]) : [40, 60, 51, 85][i]; } } }, leaf: { aLeaf: { size: 4, fill: (q, j, a, k) => { const b = j * q.cs; a[k] = c8(q.col[b]); a[k + 1] = c8(q.col[b + 2]); a[k + 2] = c8(1 - q.col[b + 1]); a[k + 3] = c8(q.col[b + 3]); } } }, glow: { aKind: { size: 1, type: Float32Array, norm: false, fill: (q, j, a, k) => { a[k] = q.c.k; } } }, cable: { aAxis: { size: 2, type: Float32Array, norm: false, fill: (q, j, a, k) => { const [X, D] = this.wire || [9, 10]; a[k] = Math.sign(q.p[j * 3]) * X; a[k + 1] = Math.round(q.p[j * 3 + 2] / D) * D; } } }, road: { aLayer: { size: 1, type: Float32Array, norm: false, fill: (q, j, a, k) => { a[k] = q.c.k; } } } };
     for (const k in parts) o[k] = mergeParts(parts[k], X[k]); return o;
   }
 
@@ -138,12 +140,24 @@ export class World {
     this.groundMeshes = [];
     const r = this.geo(gather(root, find('G_road'), cg)); for (const k in r) this.groundMeshes.push(add(r[k], S[k]));
     const g = this.geo(gather(root, find('G_ground'), cg)); for (const k in g) this.groundMeshes.push(add(g[k], S[k]));
-    const h = gather(root, find('G_hills'), () => ({ cls: 'h' })).h; this.hills = add(mergeParts(h), S.hill);
-    const b = this.geo(gather(root, find('P_bridge'), this.cls(false))); const B = this.city.p.bridge[0]; delete this.city.p.bridge;
-    const grp = new THREE.Group(); grp.position.set(B[0], B[3], B[1]); grp.rotation.y = B[2] * D2R; for (const k in b) { const me = new THREE.Mesh(b[k], S[k]); me.layers.enable(1); grp.add(me); } this.scene.add(grp); grp.updateMatrixWorld(true);
+    const h = gather(root, find('G_hills'), () => ({ cls: 'h' })).h; for (const q of h) for (let i = 0; i < q.p.length; i += 3) { const x = q.p[i], z = q.p[i + 2], r = Math.hypot(x, z), c = z / r, k = 1 + .62 * Math.pow(Math.max(0, c), 1.2); q.p[i] = x * (1 + .30 * Math.max(0, c)); q.p[i + 2] = z * k; }      // the hills make room for the country in the south
+    this.hills = add(mergeParts(h), S.hill);
   }
 
-  buildKit(kb, kp) {
+  /** Tie the country's roads to the city's, and clear the waterfront where the bridges begin. */
+  join() {
+    const C = this.city, L = this.land, id = {}; delete C.p.bridge; this.cityNodes = C.nodes.length; for (const k in NODES) { id[k] = C.nodes.length; C.nodes.push([...NODES[k]]); } for (const e of L.edges) C.edges.push({ a: id[e.a], b: id[e.b], k: e.k, p: e.w.p }); C.extra = Object.keys(NODES).length; for (const e of L.links) C.edges.push({ a: e.a, b: id[e.b], k: e.k, p: e.p });
+    for (const t in C.p) C.p[t] = C.p[t].filter(q => !(q[1] > 335 && (Math.abs(q[0] - 165) < 14 || Math.abs(q[0] + 165) < 9)));
+  }
+  /** Light on the ground after dark: the city's map on the left, the country's lamps and windows on the right. */
+  lamps(im) {
+    const c = document.createElement('canvas'), n = im.width; c.width = n * 2; c.height = n; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, n * 2, n); g.drawImage(im, 0, 0); g.save(); g.beginPath(); g.rect(n, 0, n, n); g.clip(); g.translate(n, 0); g.scale(n / 1800, n / 1980); g.translate(900, -420); g.globalCompositeOperation = 'lighter';
+    const p = (x, z, r, a, col = '255,196,128') => { const q = g.createRadialGradient(x, z, 0, x, z, r); q.addColorStop(0, `rgba(${col},${a})`); q.addColorStop(.35, `rgba(${col},${a * .62})`); q.addColorStop(1, `rgba(${col},0)`); g.fillStyle = q; g.fillRect(x - r, z - r, r * 2, r * 2); }; const L = this.land;
+    for (let d = 12.5; d < 520; d += 25) for (const s of [1, -1]) p(165 + s * 7, 339 + d, 13, .44); for (const t of L.things) p(t.x, t.z + 6, { hangar: 30, church: 20, store: 20, barn: 18, light: 18, tower: 16, turbine: 6, mill: 12, silo: 1 }[t.n] || 17, t.n === 'silo' ? 0 : .34); for (const q of L.p.lamp2 || []) p(q[0], q[1], 15, .42); for (const q of L.p.beacon) p(q[0], q[1], 5, .22); for (const k in NODES) p(...NODES[k], 20, .20); g.restore();
+    const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+  }
+
+  buildKit(kb, kp, kc) {
     const c = this.cls(false), W = this;
     const kit = (root) => { const o = {}; root.traverse(n => { if (/^[BP]_/.test(n.name) && !(n.name in o) && !(n.parent && /^[BP]_/.test(n.parent.name))) o[n.name] = n; }); return (name) => o[name] ? W.geo(gather(root, o[name], c)) : null; };
     const gb = kit(kb), gp = kit(kp), C = this.city;
@@ -154,6 +168,10 @@ export class World {
     const lite = new Set(['lamp', 'tree1', 'tree2', 'tree3', 'tree4', 'palm', 'signal', 'shelter']), castF = new Set(['tree1', 'tree2', 'tree3', 'tree4', 'palm', 'gazebo']);
     for (const t in C.p) { const far = gp('P_' + t + '_far'), d = D[t] || [100, 100]; add('P:' + t, gp('P_' + t), far, C.p[t].map(q => [q[0], q[1], q[2], q[3], q[4]]), { prop: t, lite: lite.has(t), cast: true, castFar: castF.has(t), nd: d[0], fd: d[1], glassNoCast: true }); }
     add('P:signal', gp('P_signal'), gp('P_signal_far'), C.sig.map(q => { const a = [q[0], q[1], q[2], .15]; a.inst = [q[3], q[4], 0, 0]; return a; }), { prop: 'signal', lite: true, cast: true, nd: 70, fd: 280 });
+    // ---- the country
+    const gk = kit(kc), LP = this.land.p, E = { oak: ['tree3', 60, 420, 1, 1], tree4: ['tree4', 60, 420, 1, 1], elm: [0, 55, 420, 1, 1], pine: [0, 60, 420, 1, 1], palm: ['palm', 70, 420, 1, 1], bush: ['bush', 30, 140], lamp2: ['lamp2', 50, 240], gazebo: ['gazebo', 260, 260], rock: [0, 40, 260], fence: [0, 70, 300], rail: [0, 80, 420], span: [0, 700, 700], pier: [0, 900, 900], pole: [0, 90, 420], bale: [0, 90, 340], beacon: [0, 420, 420], silo: [0, 160, 1500, 1, 1], turbine: [0, 300, 2600, 1, 1] };
+    for (const t in LP) { const e = E[t] || [0, 170, 1700, 1, 1], src = e[0] ? gp : gk, n = 'P_' + (e[0] || t); add('C:' + t, src(n), src(n + '_far'), LP[t].map(q => [q[0], q[1], q[2], q[3], q[4]]), { prop: 'c_' + t, land: true, lite: !!e[3], cast: true, castFar: !!e[4], nd: e[1], fd: e[2], glassNoCast: true }); }
+    this.treeGeo = { pine: gk('P_pine'), oak: gp('P_tree3'), tree4: gp('P_tree4'), elm: gk('P_elm') }; const rp = gk('P_bigramp'); add('C:bigramp', rp, null, this.land.jumps.map(j => [j.x, j.z, j.a, j.y - .05, j.s]), { prop: 'c_bigramp', cast: true, nd: 420, fd: 420 });
     // shape of the frustum planes is reused every frame
     this.pl = new Float32Array(24); this.fr = new THREE.Frustum(); this.pv = new THREE.Matrix4();
   }
@@ -163,8 +181,9 @@ export class World {
     const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, im.width, im.height).data, n = im.width; this.gn = n; this.gh = new Uint8Array(n * n); this.gs = new Uint8Array(n * n);
     for (let i = 0; i < n * n; i++) { this.gh[i] = d[i * 4]; this.gs[i] = d[i * 4 + 2] > 128 ? 3 : d[i * 4 + 1] > 128 ? 2 : d[i * 4] > 128 ? 1 : 0; } this.groundImage = c;
   }
-  surface(x, z) { const n = this.gn, i = (x / 1024 + .5) * n | 0, j = (z / 1024 + .5) * n | 0; return i < 0 || j < 0 || i >= n || j >= n ? 1 : this.gs[j * n + i]; }     // 0 road 1 pavement 2 grass 3 water
+  surface(x, z) { if (z > 336.5 && this.land.has(x, z)) return this.land.surface(x, z); const n = this.gn, i = (x / 1024 + .5) * n | 0, j = (z / 1024 + .5) * n | 0; return i < 0 || j < 0 || i >= n || j >= n ? 1 : this.gs[j * n + i]; }     // 0 road 1 pavement 2 grass 3 water
   height(x, z) {
+    if (z > 336.5 && this.land.has(x, z)) { let h = this.land.height(x, z); if (z < 356 && z > 339) h = Math.max(h, .15); for (const r of this.big) { const dx = x - r.x, dz = z - r.z; if (dx * dx + dz * dz > 42) continue; const f = (dx * r.s + dz * r.c) / r.k, l = (dx * r.c - dz * r.s) / r.k; if (Math.abs(l) < 3 && Math.abs(f) < 5.5) h = Math.max(h, r.y + 2.9 * r.k * Math.pow((f + 5.5) / 11, 1.35)); } return h; }
     const n = this.gn, u = (x / 1024 + .5) * n - .5, v = (z / 1024 + .5) * n - .5, i = Math.floor(u), j = Math.floor(v); let h = 0;
     if (i >= 0 && j >= 0 && i < n - 1 && j < n - 1) { const a = u - i, b = v - j, g = this.gh, k = j * n + i; h = ((g[k] * (1 - a) + g[k + 1] * a) * (1 - b) + (g[k + n] * (1 - a) + g[k + n + 1] * a) * b) / 255 * .15; } else h = .15;
     for (const r of this.ramps) { const dx = x - r.x, dz = z - r.z; if (dx * dx + dz * dz > 30) continue; const lx = dx * r.c - dz * r.s, ly = -(dx * r.s + dz * r.c); if (Math.abs(lx) < 2.6 && Math.abs(ly) < 4.5) h = Math.max(h, .15 + 1.7 * Math.pow((ly + 4.5) / 9, 1.35)); }
@@ -175,14 +194,22 @@ export class World {
     const C = this.city, cell = this.cell = 24, H = this.hash = new Map(), key = (i, j) => i * 4096 + j; const put = (o, x0, z0, x1, z1) => { for (let i = Math.floor(x0 / cell); i <= Math.floor(x1 / cell); i++) for (let j = Math.floor(z0 / cell); j <= Math.floor(z1 / cell); j++) { const k = key(i, j); let a = H.get(k); if (!a) H.set(k, a = []); a.push(o); } };
     for (const s of C.solid) put({ box: true, x0: s[0], z0: s[1], x1: s[2], z1: s[3], h: s[4] }, s[0], s[1], s[2], s[3]);
     this.ramps = (C.p.ramp || []).map(r => ({ x: r[0], z: r[1], c: Math.cos(r[2] * D2R), s: Math.sin(r[2] * D2R) }));
+    this.big = this.land.jumps.map(j => ({ x: j.x, z: j.z, y: j.y, k: j.s, c: Math.cos(j.a * D2R), s: Math.sin(j.a * D2R) }));
     // props: radius, mass (0 = immovable), breakaway speed
-    const P = { lamp: [.22, 260, 13], signal: [.24, 300, 14], lamp2: [.2, 60, 5], tree1: [.30, 0], tree2: [.30, 0], tree3: [.42, 0], tree4: [.36, 0], palm: [.32, 0], hydrant: [.24, 60, 4], trash: [.36, 25, 1], bench: [.75, 60, 2], mailbox: [.34, 60, 2.5], newsbox: [.7, 45, 1.5], meter: [.12, 18, 1.5], bollard: [.14, 90, 7], cone: [.22, 3, .2], barrel: [.34, 12, .4], barrier: [1.1, 900, 6], dumpster: [1.0, 420, 4], shelter: [1.7, 0], cafe: [.8, 22, .5], cart: [.95, 160, 2.5], boxes: [.75, 8, .2], planter: [.8, 0], fountain: [6.1, 0], gazebo: [4.3, 0] };
+    const P = { lamp: [.22, 260, 13], signal: [.24, 300, 14], lamp2: [.2, 60, 5], tree1: [.30, 0], tree2: [.30, 0], tree3: [.42, 0], tree4: [.36, 0], palm: [.32, 0], hydrant: [.24, 60, 4], trash: [.36, 25, 1], bench: [.75, 60, 2], mailbox: [.34, 60, 2.5], newsbox: [.7, 45, 1.5], meter: [.12, 18, 1.5], bollard: [.14, 90, 7], cone: [.22, 3, .2], barrel: [.34, 12, .4], barrier: [1.1, 900, 6], dumpster: [1.0, 420, 4], shelter: [1.7, 0], cafe: [.8, 22, .5], cart: [.95, 160, 2.5], boxes: [.75, 8, .2], planter: [.8, 0], fountain: [6.1, 0], gazebo: [4.3, 0],
+      c_oak: [.42, 0], c_tree4: [.36, 0], c_elm: [.30, 0], c_pine: [.30, 0], c_palm: [.32, 0], c_rock: [.72, 0], c_fence: [.9, 26, 2], c_pole: [.2, 170, 9], c_bale: [.85, 190, 2.5], c_lamp2: [.2, 60, 5], c_beacon: [.14, 3, .4], c_gazebo: [4.3, 0], c_silo: [2.8, 0], c_turbine: [2.2, 0], c_mill: [4., 0], c_light: [5.0, 0] };
     this.sorted = [];
-    for (const b of this.batches) { const p = b.o.prop && P[b.o.prop]; if (!p) continue; b.items.forEach((it, i) => { const r = p[0] * (it[4] ?? 1), o = { x: it[0], z: it[1], r, m: p[1], v: p[2] || 0, b, i, t: b.o.prop }; put(o, o.x - r, o.z - r, o.x + r, o.z + r); }); }
+    for (const b of this.batches) { const p = b.o.prop && P[b.o.prop]; if (!p) continue; b.items.forEach((it, i) => { const r = p[0] * (it[4] ?? 1), o = { x: it[0], z: it[1], y: b.o.land ? it[3] : 0, r, m: p[1], v: p[2] || 0, b, i, t: b.o.prop }; put(o, o.x - r, o.z - r, o.x + r, o.z + r); }); }
     // walls along the water and the world edge
-    const sh = C.shore; put({ box: true, x0: -600, z0: sh - .3, x1: 600, z1: sh + 6, h: 2, soft: true }, -600, sh - .3, 600, sh + 6);
+    const sh = C.shore; for (const [a, b] of [[-600, -171.2], [-158.8, 152.8], [177.2, 600]]) put({ box: true, x0: a, z0: sh - .3, x1: b, z1: sh + 6, h: 2, soft: true }, a, sh - .3, b, sh + 6); this.landSolids(put);
     const pond = C.pond; this.pond = pond; let px = 0, pz = 0; for (const q of pond) { px += q[0] / pond.length; pz += q[1] / pond.length; } put({ x: px, z: pz, r: 19, m: 0, t: 'pond' }, px - 19, pz - 19, px + 19, pz + 19);
     for (const [a, b, c, d] of [[-660, -600, -455, 400], [455, -600, 660, 400], [-660, -470, 660, -420]]) put({ box: true, x0: a, z0: b, x1: c, z1: d, h: 9 }, a, b, c, d);
+  }
+  /** Houses, bridge rails and guard rails of the country. */
+  landSolids(put) {
+    const L = this.land, box = (x0, z0, x1, z1, y, h) => put({ box: true, x0, z0, x1, z1, y0: y, h: y + h }, x0, z0, x1, z1), D = { barn: [6.6, 9.1, 0, 0], farm: [4.7, 3.7, 4.3, 0], house1: [4.7, 3.7, 4.3, 0], house2: [4.7, 3.7, 0, 0], house3: [4.7, 3.7, 4.3, 0], church: [4.6, 9.2, 0, .6], store: [5.6, 4.7, 0, 0], cabin: [3.7, 2.8, 1, 0], hut: [1.9, 1.9, 0, 0], tower: [2.1, 2.1, 0, 0] };
+    for (const t of L.things) { const d = D[t.n]; if (d) { const q = ((Math.round(t.a / 90) % 4) + 4) % 4; let [w, l, e] = d, x0 = -w, x1 = w + e, z0 = -l, z1 = l; for (let k = 0; k < q; k++) [x0, x1, z0, z1] = [z0, z1, -x1, -x0]; box(t.x + x0, t.z + z0, t.x + x1, t.z + z1, t.y, 6); } if (t.n === 'hangar') { const f = Math.cos(t.a * D2R); for (const s of [-1, 1]) box(t.x + s * 10.6 - .5, t.z - 12, t.x + s * 10.6 + .5, t.z + 12, t.y, 7); box(t.x - 11, t.z - 12 * f - .6, t.x + 11, t.z - 12 * f + .6, t.y, 8); } }
+    for (const s of [-1, 1]) { const a = 165 + s * 12.2 - .6; box(a, 356, a + 1.2, 860, 0, 60); } for (const [x, z, nx, nz] of L.rails) for (const k of [-1.5, -.5, .5, 1.5]) { const X = x - nz * k, Z = z + nx * k, o = { x: X, z: Z, y: L.height(X, Z), r: .2, m: 0, t: 'rail', rail: true }; put(o, X - .2, Z - .2, X + .2, Z + .2); }
   }
   near(x, z, r, fn) { const c = this.cell; for (let i = Math.floor((x - r) / c); i <= Math.floor((x + r) / c); i++) for (let j = Math.floor((z - r) / c); j <= Math.floor((z + r) / c); j++) { const a = this.hash.get(i * 4096 + j); if (a) for (const o of a) fn(o); } }
 

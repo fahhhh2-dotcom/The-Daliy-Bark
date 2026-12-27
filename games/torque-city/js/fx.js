@@ -1,6 +1,6 @@
 // Things that move for a moment: tyre smoke, sparks, spray, skid marks, rain, flames and knocked-over street furniture.
 import * as THREE from 'three';
-import { U, LAYER } from './gfx.js?v=1798390285';
+import { U, LAYER } from './gfx.js?v=1798391639';
 const V3 = THREE.Vector3, R = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
 
 const PV = /* glsl */`
@@ -8,7 +8,7 @@ attribute vec4 aP; attribute vec4 aC; attribute vec3 aR; varying vec2 vUv; varyi
 void main() {
 	vUv = uv; vC = aC; vec4 mv = viewMatrix * vec4( aP.x, max( aP.y, aP.w * .78 ), aP.z, 1. ); float c = cos( aR.x ), s = sin( aR.x ); vec2 q = position.xy; q = vec2( q.x * c - q.y * s, q.x * s + q.y * c ) * aP.w; q *= vec2( aR.y, 1. );
 	if ( aR.z > .5 ) { vec3 v = ( viewMatrix * vec4( aC.xyz * 0. + vec3( 0., 1., 0. ), 0. ) ).xyz; }
-	mv.xy += q; vec3 l = texture2D( uLights, aP.xz / 1024. + .5 ).rgb; vL = uAmb + l * l * 5. * uNight; gl_Position = projectionMatrix * mv;
+	mv.xy += q; vec3 l = texture2D( uLights, aP.z < 420. ? clamp( aP.xz / 1024. + .5, .001, .999 ) * vec2( .5, 1. ) : clamp( ( aP.xz + vec2( 900., -420. ) ) / vec2( 1800., 1980. ), .001, .999 ) * vec2( .5, 1. ) + vec2( .5, 0. ) ).rgb; vL = uAmb + l * l * 5. * uNight; gl_Position = projectionMatrix * mv;
 }`;
 const SMOKE = /* glsl */`varying vec2 vUv; varying vec4 vC; varying vec3 vL; uniform sampler2D uNoise; void main() { vec2 p = vUv * 2. - 1.; float r = length( p ); float n = texture2D( uNoise, vUv * .55 + vC.r * 3.1 ).r; float a = smoothstep( 1., .15, r + ( n - .5 ) * .9 ) * vC.a; if ( a < .003 ) discard; float sh = .72 + .38 * ( p.y * .5 + .5 ) * n * 1.4; gl_FragColor = vec4( vC.rgb * vL * sh, a ); }`;
 const GLOW = /* glsl */`varying vec2 vUv; varying vec4 vC; void main() { vec2 p = vUv * 2. - 1.; float a = exp( - dot( p, p ) * 4.5 ) - .011; if ( a < .0 ) discard; gl_FragColor = vec4( vC.rgb * a * vC.a, 1. ); }`;
@@ -45,7 +45,7 @@ class Rain {
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); const s = new Float32Array(n * 4).map(() => Math.random()); g.setAttribute('aS', new THREE.InstancedBufferAttribute(s, 4)); g.instanceCount = n; this.vel = { value: new V3() }; this.cam = { value: new V3() };
     this.m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: U.uTime, uVel: this.vel, uCam: this.cam, uLights: U.uLights, uNight: U.uNight, uD: this.depth, uRes: this.res }, side: THREE.DoubleSide, depthTest: false, toneMapped: false,
       vertexShader: /* glsl */`attribute vec4 aS; uniform float uTime, uNight; uniform vec3 uVel, uCam; uniform sampler2D uLights; varying float vA; varying vec3 vC; varying vec2 vU;
-      void main() { vec3 B = vec3( 34., 18., 34. ); float sp = 15. + aS.w * 5.; vec3 p = aS.xyz * B; p.y -= uTime * sp; p.x += uTime * 1.6; vec3 c = uCam + vec3( 0., 2., 0. ); p = mod( p - c + B * .5, B ) + c - B * .5; vec3 v = vec3( 1.6, - sp, 0. ) - uVel; vec3 d = v * .019; vec3 e = normalize( p - uCam ), s = normalize( cross( d, e ) ) * ( .0022 + .00085 * length( p - uCam ) ); vec3 w = p + d * position.y + s * position.x; float l = length( p - uCam ); vA = smoothstep( 1.2, 4., l ) * smoothstep( 18., 9., l ); vec3 q = texture2D( uLights, p.xz / 1024. + .5 ).rgb; vC = vec3( .16, .18, .22 ) + q * q * 3.4 * uNight * smoothstep( 12., 3., p.y ); vU = position.xy; gl_Position = projectionMatrix * viewMatrix * vec4( w, 1. ); }`,
+      void main() { vec3 B = vec3( 34., 18., 34. ); float sp = 15. + aS.w * 5.; vec3 p = aS.xyz * B; p.y -= uTime * sp; p.x += uTime * 1.6; vec3 c = uCam + vec3( 0., 2., 0. ); p = mod( p - c + B * .5, B ) + c - B * .5; vec3 v = vec3( 1.6, - sp, 0. ) - uVel; vec3 d = v * .019; vec3 e = normalize( p - uCam ), s = normalize( cross( d, e ) ) * ( .0022 + .00085 * length( p - uCam ) ); vec3 w = p + d * position.y + s * position.x; float l = length( p - uCam ); vA = smoothstep( 1.2, 4., l ) * smoothstep( 18., 9., l ); vec3 q = texture2D( uLights, p.z < 420. ? clamp( p.xz / 1024. + .5, .001, .999 ) * vec2( .5, 1. ) : clamp( ( p.xz + vec2( 900., -420. ) ) / vec2( 1800., 1980. ), .001, .999 ) * vec2( .5, 1. ) + vec2( .5, 0. ) ).rgb; vC = vec3( .16, .18, .22 ) + q * q * 3.4 * uNight * smoothstep( 12., 3., p.y ); vU = position.xy; gl_Position = projectionMatrix * viewMatrix * vec4( w, 1. ); }`,
       fragmentShader: 'varying float vA; varying vec3 vC; varying vec2 vU; uniform highp sampler2D uD; uniform vec2 uRes; void main(){ if ( texture2D( uD, gl_FragCoord.xy / uRes ).r < gl_FragCoord.z ) discard; gl_FragColor = vec4( min( vC, vec3( .8 ) ) * vA * ( 1. - vU.x * vU.x ) * smoothstep( 0., .25, vU.y ) * smoothstep( 1., .6, vU.y ) * .62, 1. ); }' })); this.m.frustumCulled = false; this.m.renderOrder = 9; this.m.visible = false; this.m.layers.set(LAYER.MAIN); scene.add(this.m);
   }
 }

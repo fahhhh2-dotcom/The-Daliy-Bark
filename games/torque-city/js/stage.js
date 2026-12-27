@@ -1,7 +1,7 @@
 // The stage: renderer, times of day, quality presets and the order things are drawn each frame.
 import * as THREE from 'three';
-import { U, LAYER, Sky, Shadows, Post, Q } from './gfx.js?v=1798390285';
-import { M, S } from './materials.js?v=1798390285';
+import { U, LAYER, Sky, Shadows, Post, Q } from './gfx.js?v=1798391639';
+import { M, S } from './materials.js?v=1798391639';
 const V3 = THREE.Vector3;
 const dir = (elev, az) => new V3(Math.cos(elev * Math.PI / 180) * Math.sin(az * Math.PI / 180), Math.sin(elev * Math.PI / 180), Math.cos(elev * Math.PI / 180) * Math.cos(az * Math.PI / 180)).normalize();
 
@@ -64,7 +64,7 @@ export class Stage {
     const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, depth: false, powerPreference: 'high-performance' });
     r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping; r.autoClear = true; r.info.autoReset = false; r.setClearColor(0, 1);
     q = q(r.getContext()); this.q = { ...QUALITY[q] }; this.qName = q;
-    this.scene = new THREE.Scene(); this.over = new THREE.Scene(); this.scene.fog = new THREE.Fog(0, 1, 2); this.cam = new THREE.PerspectiveCamera(60, 1, .35, 3600); this.cam.layers.set(LAYER.MAIN);
+    this.scene = new THREE.Scene(); this.over = new THREE.Scene(); this.scene.fog = new THREE.Fog(0, 1, 2); this.cam = new THREE.PerspectiveCamera(60, 1, .35, 5200); this.cam.layers.set(LAYER.MAIN);
     this.sun = new THREE.DirectionalLight(0xffffff, 1); this.sun.layers.enableAll(); this.scene.add(this.sun, this.sun.target);
     this.shadows = new Shadows(r, this.q.shN, this.q.shF); this.post = new Post(r); this.scaleAuto = 1; this.frame = 0; this.focus = new V3(); this.hideForCube = [];
     U.uReflM.value = new THREE.Matrix4(); this.mcam = new THREE.PerspectiveCamera(); this.mcam.layers.set(LAYER.LITE);
@@ -77,6 +77,8 @@ export class Stage {
     const o = this.q; this.q = { ...QUALITY[n], tex: o.tex }; this.qName = n; const q = this.q; if (q.cube !== o.cube) this.makeCube(); this.shadows.resize(q.shN, q.shF);
   }
   init() { this.sky = new Sky(this.r, this.q.sky); this.scene.add(this.sky.dome); }
+  /** Things the world can only make once the renderer is up. */
+  dress(world) { if (world.country) world.country.forest(this.r); }
   resize(w, h, dpr) {
     this.vw = w; this.vh = h; this.dpr = dpr; const q = this.q, even = (v, lo) => Math.max(lo, Math.round(v / 2) * 2); let d = Math.min(dpr, 3); if (w * h * d * d > q.outPx * (this.small || 1)) d = Math.sqrt(q.outPx * (this.small || 1) / (w * h));
     const OW = Math.max(320, Math.round(w * d)), OH = Math.max(180, Math.round(h * d)); let s = q.scale * this.scaleAuto; s = Math.min(s, Math.sqrt(q.maxPx * this.scaleAuto ** 2 / (OW * OH))); s = Math.min(1, Math.max(s, .5, 420 / Math.min(OW, OH)));
@@ -97,7 +99,9 @@ export class Stage {
   }
   sunOnScreen() { const p = this.cam.position.clone().addScaledVector(U.uSunDir.value, 500).project(this.cam), f = new V3(); this.cam.getWorldDirection(f); const d = f.dot(U.uSunDir.value); return new V3(p.x * .5 + .5, p.y * .5 + .5, this.time.rays * Math.max(0, Math.min(1, (d - .25) * 2))); }
   draw(world, dt, fx = {}) {
-    const r = this.r, q = this.q, cam = this.cam; this.frame++; r.info.reset(); cam.updateMatrixWorld(); if (this.cycle) this.cycle.tick(this.now());
+    const r = this.r, q = this.q, cam = this.cam; this.frame++; r.info.reset(); cam.updateMatrixWorld(); if (world.country) world.country.update(cam, q, this.car, dt);
+    { const f = this.focus, c = this.shadows.fc, x = f.z > 430 ? Math.round(f.x / 200) * 200 : 0, z = f.z > 430 ? Math.round(f.z / 200) * 200 : 0; if (this.time && Math.max(Math.abs(c.x - x), Math.abs(c.z - z)) > 110 && (z || f.z < 400)) { c.set(x, 0, z); this.shadows.todo = null; this.shadows.renderFar(this.time.lamp || this.time.sun); } }
+    if (this.cycle) this.cycle.tick(this.now());
     U.uTime.value += dt; if (U.uTime.value > 3600) U.uTime.value -= 3600; U.uBeat.value = (Date.now() / 1000) % 3300;      // traffic lights: 150 rounds of 22 seconds
     if (this.frame % q.shEvery === 0 || !this.shadows.focus) {
       const f = new V3(); cam.getWorldDirection(f); f.y = 0; f.normalize(); const at = this.focus.clone().addScaledVector(f, this.shadows.half * .55); this.shadows.placeNear(at, U.uSunDir.value); world.cullShadow(this.shadows, U.uSunDir.value, q); this.shadows.renderNear();

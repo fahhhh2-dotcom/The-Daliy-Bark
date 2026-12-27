@@ -27,7 +27,7 @@ export class Vehicle {
     const grounded = this.y <= gy + .04;
     if (grounded) {
       const rise = (gy - this.y) / dt; if (this.air && this.vy < -3) { this.vh = this.vy * .5; this.land = min(1, -this.vy / 12); }
-      this.vy = clamp(max(rise, this.air ? 0 : -1), -1, 14); if (gy - this.y > .012 && rise > 14) this.vy = 14; this.y = max(gy, this.y - 1 * dt); if (this.y < gy) this.y = gy; this.air = 0; this.airT = 0;
+      this.vy = clamp(max(rise, this.air ? 0 : -1), -1, 14); if (gy - this.y > .012 && rise > 14) this.vy = 14; this.y = max(gy, this.y - max(1, 1.6 + v * sin(max(0, vf < 0 ? -this.gp : this.gp)) * 1.25) * dt); if (this.y < gy) this.y = gy;      // stays on the road downhill, still flies off sharp crests this.air = 0; this.airT = 0;
       const k = 1 - exp(-dt * 16); this.gp += (gpT - this.gp) * k; this.gr += (grT - this.gr) * k; this.vyKeep = lerp(this.vyKeep || 0, v * -sin(gpT) * sign(vf || 1), k);
     } else { if (!this.air) { this.vy = max(this.vy > 0 ? min(this.vy, this.vyKeep || 0) : 0, this.vyKeep || 0); } this.air = 1; this.airT += dt; this.vy -= G * 1.45 * dt; this.y += this.vy * dt; if (this.y < gy) this.y = gy; this.gp += (clamp(-atan2(this.vy, max(v, 8)) * .8, -.5, .5) - this.gp) * min(1, dt * 1.6); this.gr *= 1 - dt; }
     // ---- grip
@@ -58,6 +58,7 @@ export class Vehicle {
       this.r += rd * dt; const rk = vf * tan(this.steer) / this.wb; this.r = lerp(this.r, rk, low * min(1, dt * 30)); if (low > 0) { const cut = vl * low * min(1, dt * 18); this.vx -= cut * cy; this.vz += cut * sy; af *= 1 - low; ar *= 1 - low; }
       this.r = clamp(this.r, -3.4, 3.4);
     } else { this.r *= 1 - dt * .5; this.wheelspin = 0; }
+    if (!this.air && abs(this.gp) > .012) axl += 9.81 * sin(this.gp) * .85;      // gravity along the slope
     const al = af * cos(this.steer) + ar, afx = axl - af * sin(this.steer) * .6;
     this.vx += (afx * sy + al * cy) * dt; this.vz += (afx * cy - al * sy) * dt; this.ax += (afx - this.ax) * min(1, dt * 8); this.ay += (al - this.ay) * min(1, dt * 9);
     if (v < .25 && inp.gas < .05 && inp.brake < .05) { this.vx *= .8; this.vz *= .8; this.r *= .8; }
@@ -87,13 +88,13 @@ export class Vehicle {
     const R = this.hl + .6; let best = 0;
     world.near(this.x, this.z, R, (o) => {
       if (o.box) {
-        if (this.x < o.x0 - R || this.x > o.x1 + R || this.z < o.z0 - R || this.z > o.z1 + R || this.y > o.h) return;
+        if (this.x < o.x0 - R || this.x > o.x1 + R || this.z < o.z0 - R || this.z > o.z1 + R || this.y > o.h || (o.y0 !== undefined && this.y < o.y0 - 5)) return;
         const P = this.corners(); let pen = 0, n = null, rx = 0, rz = 0;
         for (const [qx, qz] of P) { const x = this.ccx + qx, z = this.ccz + qz; if (x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1) { const d = [x - o.x0, o.x1 - x, z - o.z0, o.z1 - z]; let i = 0; for (let k = 1; k < 4; k++) if (d[k] < d[i]) i = k; if (d[i] > pen) { pen = d[i]; n = [[-1, 0], [1, 0], [0, -1], [0, 1]][i]; rx = x - this.x; rz = z - this.z; } } }
         if (!n) { const s = sin(this.yaw), c = cos(this.yaw); for (const [wx, wz] of [[o.x0, o.z0], [o.x1, o.z0], [o.x0, o.z1], [o.x1, o.z1]]) { const dx = wx - this.ccx, dz = wz - this.ccz, a = dx * c - dz * s, b = dx * s + dz * c; if (abs(a) < this.hw && abs(b) < this.hl) { const da = this.hw - abs(a), db = this.hl - abs(b); if (da < db) { pen = da; n = [-sign(a) * c, sign(a) * s]; } else { pen = db; n = [-sign(b) * s, -sign(b) * c]; } rx = wx - this.x; rz = wz - this.z; break; } } }
         if (n) { const aid = this.help || 0, j = this.bounce(n[0], n[1], pen, rx, rz, lerp(.22, .10, aid), lerp(.22, .06, aid)); if (aid && j > .15) { const hx = sin(this.yaw), hz = cos(this.yaw), al = -hx * n[1] + hz * n[0], k = al < 0 ? -1 : 1, d = wrap(atan2(-n[1] * k, n[0] * k) - this.yaw); if (abs(d) < 1.0 && hx * n[0] + hz * n[1] < 0) { this.yaw = wrap(this.yaw + d * .34 * aid); this.r *= 1 - .6 * aid; } } if (j > best) { best = j; ev && ev.wall(this, j, this.x + rx, this.z + rz, n[0], n[1]); } }
       } else {
-        if (o.down) return; const s = sin(this.yaw), c = cos(this.yaw), dx = o.x - (this.x + s * this.oz), dz = o.z - (this.z + c * this.oz), a = dx * c - dz * s, b = dx * s + dz * c, qa = clamp(a, -this.hw, this.hw), qb = clamp(b, -this.hl, this.hl); let ex = a - qa, ez = b - qb, d = hypot(ex, ez); if (d > o.r || this.y > 1.5) return;
+        if (o.down) return; const s = sin(this.yaw), c = cos(this.yaw), dx = o.x - (this.x + s * this.oz), dz = o.z - (this.z + c * this.oz), a = dx * c - dz * s, b = dx * s + dz * c, qa = clamp(a, -this.hw, this.hw), qb = clamp(b, -this.hl, this.hl); let ex = a - qa, ez = b - qb, d = hypot(ex, ez); if (d > o.r || this.y - (o.y || 0) > 1.5) return;
         const v = this.speed; if (o.m && v > o.v) { ev && ev.smash(this, o, v); const f = clamp(o.m / this.s.mass * 1.1, 0, .30); this.vx *= 1 - f; this.vz *= 1 - f; this.r += (a > 0 ? -1 : 1) * f * .8; best = max(best, f * v * .6); return; }
         let nx, nz, pen; if (d > 1e-4) { ex /= d; ez /= d; pen = o.r - d; nx = -(ex * c + ez * s); nz = -(-ex * s + ez * c); } else { const da = this.hw - abs(a), db = this.hl - abs(b); if (da < db) { pen = da + o.r; nx = -sign(a) * c; nz = sign(a) * s; } else { pen = db + o.r; nx = -sign(b) * s; nz = -sign(b) * c; } }
         const rx = s * (qb + this.oz) + c * qa, rz = c * (qb + this.oz) - s * qa, j = this.bounce(nx, nz, pen, rx, rz, .25, .15); if (j > best) { best = j; ev && ev.wall(this, j, this.x + rx, this.z + rz, nx, nz); }

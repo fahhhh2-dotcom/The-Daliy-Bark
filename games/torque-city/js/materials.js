@@ -1,6 +1,6 @@
 // Every surface in the game. Standard physically based shading from three.js, extended with our own GLSL.
 import * as THREE from 'three';
-import { U, lit, inject } from './gfx.js?v=1798390285';
+import { U, lit, inject } from './gfx.js?v=1798391639';
 
 export const S = {};             // finished materials by name
 export const M = { uWC: { value: null }, uWN: { value: null }, uGC: { value: null }, uGN: { value: null }, uRoad: { value: null }, uRooms: { value: null }, uTile: { value: [] }, uTileG: { value: [] }, uCube: { value: null }, uCubeOn: { value: 0 }, uLeafA: { value: null } };
@@ -205,7 +205,7 @@ function road(aniso) {
   return lit(m, 'road', (s) => {
     Object.assign(s.uniforms, { uRoad: M.uRoad, uGC: M.uGC, uGN: M.uGN });
     s.vertexShader = inject(s.vertexShader, VHEAD, 'attribute float aLayer; flat varying float vLay; varying vec2 vRU;');
-    s.vertexShader = inject(s.vertexShader, VBEGIN, 'vLay = aLayer; vRU = uv;');
+    s.vertexShader = inject(s.vertexShader, VBEGIN, 'vLay = aLayer; vRU = uv;'); s.vertexShader = inject(s.vertexShader, '#include <project_vertex>', 'if ( transformed.z > 700. ) { float zv = mvPosition.z * ( 1. - .024 * smoothstep( 60., 420., - mvPosition.z ) ); gl_Position.z = ( projectionMatrix[2][2] * zv + projectionMatrix[3][2] ) / ( - zv ) * gl_Position.w; }');      // country roads stay on top of the coarser ground far away
     let f = s.fragmentShader;
     f = inject(f, FHEAD, 'uniform sampler2DArray uRoad, uGC, uGN; flat varying float vLay; varying vec2 vRU;');
     f = inject(f, '#include <fog_pars_fragment>', RIPPLE);
@@ -227,9 +227,9 @@ function road(aniso) {
     f = f.replace('#include <metalnessmap_fragment>', 'float metalnessFactor = 0.;');
     f = f.replace('#include <normal_fragment_maps>', /* glsl */`
       { vec2 nm = ( nr.xy * 2. - 1. ) * 1.15 * smoothstep( 60., 6., dist ) * ( 1. - .55 * damp ) * ( 1. - .96 * pud ) * ( 1. - .5 * pn ); if ( uRain > 0. && dist < 45. ) nm += ripples( q ) * .42 * uRain * ( .25 + .75 * pud ) * smoothstep( 45., 20., dist );
-        nm += ( texture2D( uNoise, q * .09 ).rb - .5 ) * .020; normal = normalize( ( viewMatrix * vec4( normalize( vec3( nm.x, 1., nm.y ) ), 0. ) ).xyz ); }`);
+        nm += ( texture2D( uNoise, q * .09 ).rb - .5 ) * .020; vec3 rN = inverseTransformDirection( normalize( vNormal ), viewMatrix ); normal = normalize( ( viewMatrix * vec4( normalize( rN + vec3( nm.x, 0., nm.y ) ), 0. ) ).xyz ); }`);
     f = f.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
-      if ( uReflOn > 0. ) { vec4 rq = uReflM * vec4( vWPos, 1. ); vec2 ru = rq.xy / rq.w + vec2( wNsh.x, wNsh.z ) * vec2( .10, .16 ); float rl = material.roughness; vec3 rc = textureLod( uRefl, ru, .4 + rl * 9. ).rgb; radiance = mix( radiance, rc, uReflOn * smoothstep( .62, .22, rl ) ); }`);
+      if ( uReflOn > 0. && vWPos.y < .4 ) { vec4 rq = uReflM * vec4( vWPos, 1. ); vec2 ru = rq.xy / rq.w + vec2( wNsh.x, wNsh.z ) * vec2( .10, .16 ); float rl = material.roughness; vec3 rc = textureLod( uRefl, ru, .4 + rl * 9. ).rgb; radiance = mix( radiance, rc, uReflOn * smoothstep( .62, .22, rl ) ); }`);
     s.fragmentShader = f;
   });
 }

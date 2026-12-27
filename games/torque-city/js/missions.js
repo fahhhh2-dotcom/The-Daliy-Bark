@@ -1,13 +1,13 @@
 // Story missions, jobs around the city, the police, hidden coins, speed cameras and daily challenges.
 import * as THREE from 'three';
-import { U, LAYER, lit } from './gfx.js?v=1798390285';
-import { S, trim } from './materials.js?v=1798390285';
-import { gather, mergeParts, DEPTH } from './world.js?v=1798390285';
-import { person } from './cars.js?v=1798390285';
-import { Vehicle, clamp, lerp, sm, wrap } from './vehicle.js?v=1798390285';
-import { Racer, Path } from './traffic.js?v=1798390285';
-import { save, store, $, clock } from './ui.js?v=1798390285';
-import { cash, earn } from './rivals.js?v=1798390285';
+import { U, LAYER, lit } from './gfx.js?v=1798391639';
+import { S, trim } from './materials.js?v=1798391639';
+import { gather, mergeParts, DEPTH } from './world.js?v=1798391639';
+import { person } from './cars.js?v=1798391639';
+import { Vehicle, clamp, lerp, sm, wrap } from './vehicle.js?v=1798391639';
+import { Racer, Path } from './traffic.js?v=1798391639';
+import { save, store, $, clock } from './ui.js?v=1798391639';
+import { cash, earn } from './rivals.js?v=1798391639';
 const { sin, cos, abs, min, max, hypot, atan2, PI, round, ceil, random } = Math, V3 = THREE.Vector3, MPH = 2.23694;
 
 // ---------------------------------------------------------------- people and places
@@ -204,7 +204,7 @@ stranger(pose = 'N_hail') { const i = random() * 8 | 0, c = [[.40, .05, .05], [.
   police(n, wait = 0) { this.heat = n; this.lost = 0; this.bust = 0; this.wait = wait; this.hot = true; this.g.fleet.t.police || this.g.fleet.type(this.g.L, 'police').catch(() => { }); }
   quiet() { for (const c of this.cops) { const i = this.g.racers.indexOf(c); if (i >= 0) this.g.racers.splice(i, 1); } this.cops = []; this.hot = false; this.heat = 0; for (const p of this.glow) for (const q of p) q.visible = false; this.g.sound.siren(0); }
   spawn(c) {
-    const g = this.g, P = g.P, R = g.roads, fx = sin(P.yaw), fz = cos(P.yaw); for (let k = 0; k < 60; k++) { const l = R.lanes[random() * R.lanes.length | 0]; if (l.k === 'park') continue; const q = l.path.at(random() * l.path.L), dx = q[0] - P.x, dz = q[1] - P.z, d = hypot(dx, dz); if (d < 75 || d > 170 || (d < 140 && (dx * fx + dz * fz) / d > .5 && this.clear(P.x, P.z, q[0], q[1]))) continue; if (this.cops.some(o => o !== c && hypot(o.v.x - q[0], o.v.z - q[1]) < 12) || g.tr.cars.some(o => hypot(o.x - q[0], o.z - q[1]) < 9)) continue; c.v.reset(q[0], q[1], q[2]); c.v.vx = sin(q[2]) * 14; c.v.vz = cos(q[2]) * 14; c.t = 0; c.stuck = 0; c.hp = 1; c.sees = false; return true; } return false;
+    const g = this.g, P = g.P, R = g.roads, fx = sin(P.yaw), fz = cos(P.yaw); const near = R.close(P.x, P.z, 170); if (!near.length) return false; for (let k = 0; k < 60; k++) { const l = near[random() * near.length | 0]; if (l.k === 'park') continue; const q = l.path.at(random() * l.path.L), dx = q[0] - P.x, dz = q[1] - P.z, d = hypot(dx, dz); if (d < 75 || d > 170 || (d < 140 && (dx * fx + dz * fz) / d > .5 && this.clear(P.x, P.z, q[0], q[1]))) continue; if (this.cops.some(o => o !== c && hypot(o.v.x - q[0], o.v.z - q[1]) < 12) || g.tr.cars.some(o => hypot(o.x - q[0], o.z - q[1]) < 9)) continue; c.v.reset(q[0], q[1], q[2]); c.v.vx = sin(q[2]) * 14; c.v.vz = cos(q[2]) * 14; c.t = 0; c.stuck = 0; c.hp = 1; c.sees = false; return true; } return false;
   }
   chase(dt) {
     const g = this.g, P = g.P; if ((this.wait -= dt) > 0) return 'on'; while (this.cops.length < this.heat) { const c = new Cop(g, this.cops.length); if (!this.spawn(c)) break; this.cops.push(c); g.racers.push(c); if (this.cops.length === 1) this.say(['All units, we have a street racer. Do not let that car get away.', 'We see the car! In pursuit!', 'That is the car. Stay on it!'][random() * 3 | 0], 'cop'); }

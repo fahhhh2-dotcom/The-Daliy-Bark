@@ -1,24 +1,24 @@
 // Torque City: boot, game loop, cameras, modes and menus.
 import * as THREE from 'three';
-import { U, LAYER, lit } from './gfx.js?v=1798390285';
-import { Stage, TIMES, QUALITY, guess } from './stage.js?v=1798390285';
-import { S } from './materials.js?v=1798390285';
-import { World, Loader, gather, mergeParts } from './world.js?v=1798390285';
-import { SPECS, HeroCar, Fleet, loadCar } from './cars.js?v=1798390285';
-import { Vehicle, carVsCar, clamp, lerp, sm, wrap } from './vehicle.js?v=1798390285';
-import { Roads, Traffic, Racer, Path } from './traffic.js?v=1798390285';
-import { FX } from './fx.js?v=1798390285';
-import { Net, cleanName } from './net.js?v=1798390285';
-import { cleanCode } from './link.js?v=1798390285';
-import { Rivals, LOOPS, PARTS, cash, earn, fitted, price, buy, tuned } from './rivals.js?v=1798390285';
-import { Sound } from './audio.js?v=1798390285';
-import { Damage } from './damage.js?v=1798390285';
-import { Airbags } from './airbag.js?v=1798390285';
-import { Jobs, STORY } from './missions.js?v=1798390285';
-import { $, save, store, seg, Input, KEYS, PADKEYS, Dash, MiniMap, clock, nth, fullscreen } from './ui.js?v=1798390285';
+import { U, LAYER, lit } from './gfx.js?v=1798391639';
+import { Stage, TIMES, QUALITY, guess } from './stage.js?v=1798391639';
+import { S } from './materials.js?v=1798391639';
+import { World, Loader, gather, mergeParts } from './world.js?v=1798391639';
+import { SPECS, HeroCar, Fleet, loadCar } from './cars.js?v=1798391639';
+import { Vehicle, carVsCar, clamp, lerp, sm, wrap } from './vehicle.js?v=1798391639';
+import { Roads, Traffic, Racer, Path } from './traffic.js?v=1798391639';
+import { FX } from './fx.js?v=1798391639';
+import { Net, cleanName } from './net.js?v=1798391639';
+import { cleanCode } from './link.js?v=1798391639';
+import { Rivals, LOOPS, PARTS, cash, earn, fitted, price, buy, tuned } from './rivals.js?v=1798391639';
+import { Sound } from './audio.js?v=1798391639';
+import { Damage } from './damage.js?v=1798391639';
+import { Airbags } from './airbag.js?v=1798391639';
+import { Jobs, STORY } from './missions.js?v=1798391639';
+import { $, save, store, seg, Input, KEYS, PADKEYS, Dash, MiniMap, clock, nth, fullscreen } from './ui.js?v=1798391639';
 
 const V3 = THREE.Vector3, { sin, cos, abs, min, max, hypot, atan2, PI } = Math, body = document.body;
-const TOTAL = 21450000;       // bytes of models and textures, for an honest loading bar
+const TOTAL = 22430000;       // bytes of models and textures, for an honest loading bar
 const COLORS = ['#a30f14', '#d9560b', '#e0a800', '#1d6b3a', '#0e6f78', '#123a86', '#4a1f78', '#c7c9cb', '#f0f0ec', '#5c6064', '#0c0d0f', '#5a2a16'];
 const FIN = [['metallic', 'Metallic'], ['gloss', 'Gloss'], ['pearl', 'Pearl'], ['matte', 'Matte']], STR = [['', 'No stripes'], ['#f2f2ee', 'White'], ['#0b0b0c', 'Black'], ['#b3121a', 'Red']];
 const ROUTES = {
@@ -50,7 +50,7 @@ class Game {
       if (window.owlState === 'play') await window.owlShow;      // the heavy part waits for the studio clip, so that it runs smoothly
       $('loadmsg').textContent = 'Lighting the streets'; await new Promise(r => setTimeout(r, 30));
       this.hero = new HeroCar(st, info); this.P = new Vehicle(SPECS[save.car], info[save.car]); await this.setCar(save.car); this.roads = new Roads(w.city); this.tr = new Traffic(this.roads, w); this.tr.want = st.q.traffic; this.tr.initParked(w.city.parked, st.q.parked); this.fx = new FX(st, w, st.qName); this.fx.onThud = (x, z, v) => { if ((x - this.P.x) ** 2 + (z - this.P.z) ** 2 < 2500) this.sound.thud(v); };
-      this.extras(); this.rivals = new Rivals(this, this.people); this.jobs = new Jobs(this, this.people, this.folk, this.items); this.net = new Net(this); this.dash = new Dash(); this.map = new MiniMap(w.city); st.init(); this.resize(); this.time(save.time); this.ui();
+      this.extras(); this.rivals = new Rivals(this, this.people); this.jobs = new Jobs(this, this.people, this.folk, this.items); this.net = new Net(this); this.dash = new Dash(); this.map = new MiniMap(w.city, w.land); st.car = this.P; st.init(); st.dress(w); this.resize(); this.time(save.time); this.ui();
       this.mode = 'menu'; this.nitro = 1; this.camYaw = PI; this.cp = new V3(); this.cv = new V3(); this.shake = 0; this.camD = 0; this.tm = 0; this.clockT = 0; this.acc = 0; this.pts = 0; this.stats = { drift: 0 }; this.tr.fresh = true; this.showCar(); this.updateMenu(0); st.draw(w, 1 / 60, { blur: 0 }); st.draw(w, 1 / 60, { blur: 0 }); await new Promise(r => setTimeout(r, 30));
     } catch (e) { console.error(e); return this.fail('The city did not finish loading. Check the connection and reload the page.'); }
     $('bar').style.width = '100%'; addEventListener('resize', () => this.resize()); document.addEventListener('visibilitychange', () => { if (document.hidden && this.scr === 'drive') this.pause(); this.sound.rest(document.hidden); });
@@ -227,7 +227,7 @@ class Game {
   dimLamps(brake) { const n = U.uNight.value > .3 ? 1 : 0, l = this.hero.lamps, P = this.P; l.set(n, n * .6, brake, P.gear === 0 && P.vf < -.4 ? 1 : 0); this.hero.pose(P2(P, this.w)); const f = this.info[save.car], s = sin(P.yaw), c = cos(P.yaw), z = f.max[0] - .1; U.uHeadP.value.set(P.x + s * z, P.y + (save.car === 'truck' ? 1.0 : .66), P.z + c * z, n * 26); U.uHeadD.value.set(s, -.035, c).normalize(); }
 
   updateDrive(dt) {
-    this.vWas = this.P.speed; if (this.bang) dt = this.crashing(dt);
+    this.vWas = this.P.speed; if (this.bang) dt = this.crashing(dt); this.swim(dt);
     const P = this.P, w = this.w, st = this.st, fx = this.fx; let I = this.input.read(); I.help = save.help ? 1 : 0; I.quick = clamp(+save.quick || 1, .5, 1.6); if (this.down) I = { ...I, steer: 0, gas: 0, brake: 0, hand: false, boost: false }; this.jam = this.go && !this.over && (I.gas || I.brake) && this.P.speed < 1 && !this.P.air ? (this.jam || 0) + dt : 0; this.horning = !!I.horn && this.scr === 'drive'; this.sound.horn(this.horning); const mates = this.net.driving, city = this.net.cityCars(dt); this.city = city; if (mates.length && (this.mode === 'free' || this.mode === 'job')) this.tr.want = max(8, Math.round(this.st.q.traffic / (1 + mates.length))); this.time0 += this.go ? dt : 0; const env = { wet: U.uWet.value > .3 ? U.uWet.value : 0 };
     if (!this.go) { this.count -= dt; const n = Math.ceil(this.count - .6); if (n !== this.lastC && n <= 3) { this.lastC = n; if (n > 0) { this.dash.msg(String(n), .8, true); this.sound.beep(false); } else { this.dash.msg('GO', .7, true); this.sound.beep(true); this.go = true; } } I = { ...I, steer: 0, brake: 0, hand: true, boost: false, gas: 0 }; P.vx = P.vz = P.r = 0; if (!this.go) P.rpm = lerp(P.rpm, P.s.engine.idle + (this.input.read().gas ? .55 : 0) * (P.s.engine.red - P.s.engine.idle), min(1, dt * 6)); }
     if (this.over) { if (this.mode === 'race') { I = this.pilot.think(dt, this.route, true, null, [], true); I.power = .6; I.gas *= P.speed > 22 ? 0 : 1; } else I = { steer: 0, gas: 0, brake: P.vf > 1 ? .45 : 0, hand: P.speed < 1.5, boost: false }; }
@@ -271,6 +271,11 @@ class Game {
     const P = this.P, s = sin(P.yaw), c = cos(P.yaw), v = max(this.vWas || 0, P.speed), mph = save.units === 'mph'; this.bang = { t: 0 }; this.daze = 1; this.hero.mg.userData.u.uBust.value = 1; this.bags.inside = save.cam === 2; this.bags.fire(this.hero, 0); this.sound.airbag(); this.input.shake(1, 1, 500); this.shake = 1; this.endDrift(true); this.dash.points('Airbags!', `You hit that at ${Math.round(v * (mph ? 2.237 : 3.6))} ${mph ? 'mph' : 'km/h'}`, 2);
     for (let i = 0; i < 16; i++) { const q = i % 2 ? 1 : -1, x = P.x + c * q * .8 + s * R0(-.3, .6), z = P.z - s * q * .8 + c * R0(-.3, .6); this.fx.smoke.add({ x, y: P.y + R0(.85, 1.1), z, vx: c * q * R0(.4, 1.5) + P.vx * .5, vy: R0(.1, .7), vz: -s * q * R0(.4, 1.5) + P.vz * .5, s: .16, gs: R0(.7, 1.3), a: .30, life: R0(.8, 1.6), c: [.92, .91, .88], drag: 1.6, fadeIn: .04 }); }
     this.fx.chips(P.x + s * 1.1, P.y + 1.0, P.z + c * 1.1, P.vx, P.vz, 22, [.9, .95, 1]);
+  }
+  /** Off the road and into the bay: a big splash, then back onto the nearest road. */
+  swim(dt) {
+    const P = this.P, w = this.w; if (this.wet > 0) { this.wet -= dt; P.vx *= 1 - min(1, dt * 3); P.vz *= 1 - min(1, dt * 3); $('fade').style.opacity = sm(.75, .15, this.wet); if (this.wet <= 0) { this.wet = 0; $('fade').style.opacity = 0; this.unstick(); } return; }
+    if (P.z < 336 || P.y > -1.6 || w.surface(P.x, P.z) !== 3) return; this.wet = 1.7; this.sound.splash(); this.dash.points('Splash!', '', 1.6); this.input.shake(.8, .5, 400); this.endDrift(true); for (let i = 0; i < 46; i++) { const a = Math.random() * 6.28, r = Math.random() * 2.2; this.fx.smoke.add({ x: P.x + sin(a) * r, y: -2.1, z: P.z + cos(a) * r, vx: sin(a) * R0(1, 5) + P.vx * .2, vy: R0(3, 9), vz: cos(a) * R0(1, 5) + P.vz * .2, s: .22, gs: 1.5, a: .5, life: R0(.7, 1.5), c: [.86, .93, .97], drag: .7, g: 11, fadeIn: .03 }); }
   }
   crashing(dt) { const B = this.bang; B.t += dt; this.bags.update(B.t); if (B.t > 1.2) this.daze = 0; if (B.t > 3.4) this.wake(); return dt; }
   wake() { if (!this.bang) return; this.bang = null; this.daze = 0; this.hero.mg.userData.u.uBust.value = 0; this.bags.hide(); this.calm = performance.now() + 20000; }

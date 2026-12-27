@@ -78,9 +78,10 @@ float skyVis( vec3 p, vec3 n ) {
 }
 vec3 cityLight( vec3 p, vec3 n ) {
 	if ( uNight < .01 ) return vec3( 0. );
-	vec3 c = texture2D( uLights, ( p.xz + n.xz * 1.3 ) / 1024. + .5 ).rgb;
+	vec2 q = p.xz + n.xz * 1.3, u = p.z < 420. ? clamp( q / 1024. + .5, .0008, .9992 ) * vec2( .5, 1. ) : clamp( ( q + vec2( 900., -420. ) ) / vec2( 1800., 1980. ), .0008, .9992 ) * vec2( .5, 1. ) + vec2( .5, 0. );
+	vec3 c = texture2D( uLights, u ).rgb;
 	c *= c * 19.;
-	return c * ( .30 + .70 * max( n.y, 0. ) ) * exp( - max( p.y - 1.5, 0. ) * .17 ) * uNight * uCityGlow;
+	return c * ( .30 + .70 * max( n.y, 0. ) ) * ( p.z < 420. ? exp( - max( p.y - 1.5, 0. ) * .17 ) : .8 ) * uNight * uCityGlow;
 }
 float beam( vec3 p, out vec3 l ) {
 	vec3 d = p - uHeadP.xyz; float r = length( d ); l = - d / r; d /= r;
@@ -320,7 +321,7 @@ export class Shadows {
     };
     this.mk = mk; this.rn = mk(near); this.rf = mk(far, true); this.half = 46; this.camN = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 1400); this.camF = new THREE.OrthographicCamera(-620, 620, 620, -620, 1, 2600);
     U.uShN.value = this.rn.depthTexture; U.uShF.value = this.rf.depthTexture; U.uShP.value.x = 1 / near; U.uShP.value.y = 1 / far; this.nearSize = near;
-    this.right = new V3(); this.up = new V3(); this.focus = null;
+    this.right = new V3(); this.up = new V3(); this.focus = null; this.fc = new V3();      // fc: middle of the wide shadow map
   }
   resize(near, far) { this.focus = null; if (near !== this.nearSize) { this.rn.dispose(); this.rn = this.mk(near); this.nearSize = near; U.uShN.value = this.rn.depthTexture; U.uShP.value.x = 1 / near; } if (far !== this.rf.width) { this.rf.dispose(); if (this.rb) this.rb.dispose(); this.rb = null; this.todo = null; this.rf = this.mk(far, true); U.uShF.value = this.rf.depthTexture; U.uShP.value.y = 1 / far; } }
   aim(cam, target, dir, dist, m) {
@@ -330,8 +331,8 @@ export class Shadows {
   render(scene, target, cam) {
     const r = this.r, ac = r.autoClear; r.autoClear = true; r.setRenderTarget(target); r.clear(); r.render(scene, cam); r.autoClear = ac;
   }
-  renderFar(dir) { this.aim(this.camF, new V3(0, 0, 0), dir, 1300, U.uShFM.value); this.render(this.far, this.rf, this.camF); }
-  beginFar(dir) { if (!this.rb) this.rb = this.mk(this.rf.width, true); this.aim(this.camF, new V3(0, 0, 0), dir, 1300, this.fm ||= new THREE.Matrix4()); this.r.setRenderTarget(this.rb); this.r.clear(); this.todo = this.far.children.filter(m => m.visible); this.part = Math.ceil(this.todo.length / 14); }
+  renderFar(dir) { this.aim(this.camF, this.fc, dir, 1300, U.uShFM.value); this.render(this.far, this.rf, this.camF); }
+  beginFar(dir) { if (!this.rb) this.rb = this.mk(this.rf.width, true); this.aim(this.camF, this.fc, dir, 1300, this.fm ||= new THREE.Matrix4()); this.r.setRenderTarget(this.rb); this.r.clear(); this.todo = this.far.children.filter(m => m.visible); this.part = Math.ceil(this.todo.length / 14); }
   stepFar() {
     if (!this.todo) return; const r = this.r, part = new Set(this.todo.splice(0, this.part)), all = this.far.children.filter(m => m.visible); for (const m of all) m.visible = part.has(m); r.autoClear = false; r.setRenderTarget(this.rb); r.render(this.far, this.camF); r.autoClear = true; for (const m of all) m.visible = true;
     if (!this.todo.length) { this.todo = null; [this.rf, this.rb] = [this.rb, this.rf]; U.uShF.value = this.rf.depthTexture; U.uShFM.value.copy(this.fm); }
