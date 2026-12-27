@@ -11,6 +11,7 @@
   const count = o => o && typeof o === "object" ? Object.keys(o).length : 0;
 
   const GAMES = {
+    "torque-city": { name: "Torque City", key: "torque-city-1", genre: "Racing · 3D · Online", desc: "Drive a realistic 3D city with skyscrapers, a park and a waterfront while the sun rises and sets. Pull up to rival drivers and race them for cash, spend it on engine, tyre, brake and nitro upgrades, drift, jump off ramps, and make a room so friends can drive and race with you. Now with a motorcycle, first person, crash damage and controller support.", how: "<b>WASD</b> or <b>arrows</b> to drive, <b>Space</b> to drift, <b>Shift</b> for nitro. Follow the gold <b>$</b> on the map and press <b>E</b> to challenge a rival. On a phone, use the buttons on the screen." },
     fishing: { name: "Deep Blue Fishing", key: "deep-blue-fishing-v1", genre: "Fishing", desc: "Cast your line, reel in fish of every color, and explore the islands of the deep blue sea. Sell your catch, upgrade your rod and boat, fill your aquarium, and unlock new worlds like Lava Island and Ice Island.", how: "<b>Tap</b> to cast your line, wait for a bite, then reel it in. Sell fish at the shop to buy better gear." },
     graveyard: { name: "Graveyard Defense", key: "graveyardTD", genre: "Tower Defense", desc: "Hold off waves of zombies with vampires, monsters and the mighty Headless Horseman. Earn medals, spend them in the shop between waves, and unlock spookier defenders.", how: "<b>Place</b> monsters along the path to stop the zombies. <b>Upgrade</b> in the shop between waves." },
     runner: { name: "Sandwich Sprint 3D", key: "sandwichSprintSave", genre: "Endless Runner", desc: "Dash through the sandwich shop, dodge bread carts and drink coolers, and grab every cookie. Spend cookies on outfits, a cookie magnet, spring shoes and second chances.", how: "<b>Swipe ← →</b> to switch lanes, <b>↑</b> to jump, <b>↓</b> to slide. On a computer use the arrow keys." },
@@ -26,8 +27,8 @@
     melon: { name: "Melon Lab Sandbox", key: "melonLabStats", genre: "Physics Sandbox · Online", desc: "A physics playground like Melon Playground. Drop in floppy melon, pumpkin and lemon people, then throw them, smash them with the hammer, shoot them with cartoon guns, cut off arms and legs, blow them up with TNT, or try out syringes like Acid, Immortal and Giant Rage. Play as your own guy, and host a lab so friends can join you online.", how: "<b>Pick</b> something from the bottom bar and <b>tap</b> to drop it in. <b>🎮 Play</b> to be a guy (A/D to walk, W to jump, F to punch). <b>👥 Online</b> to host or join a friend's lab." },
     spelling: { name: "Spelling Quest", key: "sq9-best-mix", genre: "Spelling", desc: "Practice your spelling words with 9 different mini-games: hangman, word scramble, hear-and-spell, match, fill the gap, beat the clock and more. Try to set a best score in every mode.", how: "<b>Pick a game mode</b>, listen to the word and spell it. Every mode keeps your best score." }
   };
-  const ORDER = ["backrooms", "hollow-pines", "royale", "sus", "melon", "fishing", "graveyard", "runner", "bugs", "last-ember", "nebula", "tycoon", "peaks", "spelling"];
-  const NEW_GAMES = ["backrooms", "hollow-pines", "royale", "sus", "melon", "nebula", "tycoon", "peaks", "spelling"];
+  const ORDER = ["torque-city", "backrooms", "hollow-pines", "royale", "sus", "melon", "fishing", "graveyard", "runner", "bugs", "last-ember", "nebula", "tycoon", "peaks", "spelling"];
+  const NEW_GAMES = ["torque-city", "backrooms", "hollow-pines", "royale", "sus", "melon", "nebula", "tycoon", "peaks", "spelling"];
 
   // pictures (ids made unique for every copy)
   let artN = 0;
@@ -47,6 +48,7 @@
       nebula: ls.get("nebulaBest") !== null ? { best: +ls.get("nebulaBest") || 0 } : null,
       tycoon: (() => { const t = ls.json("phoneTycoon"); return t && t.company ? { money: t.money || 0, sold: t.sold || 0, day: t.day || 1, models: (t.models || []).length, research: count(t.unlocked) } : null; })(),
       peaks: ls.get("peakFinderBest") !== null ? { stars: +ls.get("peakFinderBest") || 0 } : null,
+      "torque-city": (() => { const m = ls.json("torque-city-1"); if (!m) return null; const wins = Object.values(m.won || {}).reduce((a, b) => a + (+b || 0), 0), parts = Object.values(m.parts || {}).reduce((a, p) => a + Object.values(p || {}).reduce((x, y) => x + (+y || 0), 0), 0), drift = (m.best && +m.best.drift) || 0; return m.cash || wins || drift ? { cash: +m.cash || 0, wins, parts, drift } : null; })(),
       backrooms: (() => { const m = ls.json("backroomsStats"); return m && m.runs ? { runs: m.runs || 0, escaped: m.escaped || 0, bestTime: m.bestTime || 0, bottles: m.bottles || 0 } : null; })(),
       "hollow-pines": (() => { const m = ls.json("hollowPinesStats"); return m ? { best: m.best || 0, escaped: m.escaped || 0, bestTime: m.bestTime || 0 } : null; })(),
       royale: (() => { const m = ls.json("skyDropStats"); return m && m.games ? { games: m.games || 0, wins: m.wins || 0, kills: m.kills || 0, best: m.best || 100 } : null; })(),
@@ -66,6 +68,7 @@
       nebula: [["High score", fmt(s.best)]],
       tycoon: [["Money", "$" + fmt(s.money)], ["Phones sold", fmt(s.sold)], ["Day", s.day], ["Research", s.research + " / 6"]],
       peaks: [["Best stars", s.stars + " / 24"]],
+      "torque-city": [["Cash", "$" + fmt(s.cash)], ["Rival races won", s.wins], ["Best drift", fmt(s.drift)], ["Upgrades", s.parts]],
       backrooms: [["Escaped", s.escaped ? "🚪 " + s.escaped + "×" : "Not yet"], ["Best time", s.bestTime ? Math.floor(s.bestTime / 60) + ":" + String(s.bestTime % 60).padStart(2, "0") : "—"], ["Most almond water", s.bottles + " / 6"], ["Runs", s.runs]],
       "hollow-pines": [["Escaped", s.escaped ? "🚁 " + s.escaped + "×" : "Not yet"], ["Furthest chapter", ([0,0,0,0,1,1,1,1,2,2,2,3,3,4,4,4][Math.min(15, s.best)] + 1) + " / 5"], ["Best time", s.bestTime ? Math.floor(s.bestTime / 60) + " min" : "—"]],
       royale: [["Matches", s.games], ["Victories", s.wins], ["Eliminations", s.kills], ["Best place", "#" + s.best]],
@@ -106,6 +109,9 @@
     { id: "m1", g: "melon", ic: "🍉", name: "Mad Scientist", how: "Make 50 things in Melon Lab", ok: S => S.melon && S.melon.spawned >= 50 },
     { id: "m2", g: "melon", ic: "💥", name: "Demolition Crew", how: "Set off 25 explosions in Melon Lab", ok: S => S.melon && S.melon.booms >= 25 },
     { id: "m3", g: "melon", ic: "🥊", name: "Fruit Fighter", how: "Knock out 10 fruit people in Melon Lab", ok: S => S.melon && S.melon.kos >= 10 },
+    { id: "tq1", g: "torque-city", ic: "🏁", name: "Street Winner", how: "Beat a rival in Torque City", ok: S => S["torque-city"] && S["torque-city"].wins >= 1 },
+    { id: "tq2", g: "torque-city", ic: "💨", name: "Drift King", how: "Score 2,000 in one drift in Torque City", ok: S => S["torque-city"] && S["torque-city"].drift >= 2000 },
+    { id: "tq3", g: "torque-city", ic: "🔧", name: "Fully Tuned", how: "Fit 12 upgrades in Torque City", ok: S => S["torque-city"] && S["torque-city"].parts >= 12 },
     { id: "ro1", g: "royale", ic: "🪂", name: "Top 10", how: "Finish in the top 10 in Sky Drop Royale", ok: S => S.royale && S.royale.best <= 10 },
     { id: "ro2", g: "royale", ic: "👑", name: "Victory Royale", how: "Win a match of Sky Drop Royale", ok: S => S.royale && S.royale.wins >= 1 },
     { id: "ro3", g: "royale", ic: "💥", name: "Sharpshooter", how: "Get 25 eliminations in Sky Drop Royale", ok: S => S.royale && S.royale.kills >= 25 },
@@ -113,7 +119,7 @@
     { id: "su2", g: "sus", ic: "⚡", name: "Sneaky Saboteur", how: "Win as the Saboteur", ok: S => S.sus && S.sus.impWins >= 1 },
     { id: "su3", g: "sus", ic: "🕵️", name: "Detective", how: "Win 5 games of Space Suspects", ok: S => S.sus && S.sus.wins >= 5 },
     { id: "w1", g: "spelling", ic: "✏️", name: "Word Wizard", how: "Play 5 Spelling Quest modes", ok: S => S.spelling && S.spelling.modes >= 5 },
-    { id: "all", g: null, ic: "🕹️", name: "Arcade Explorer", how: "Play all 13 games", ok: S => ORDER.every(g => S[g]) },
+    { id: "all", g: null, ic: "🕹️", name: "Arcade Explorer", how: "Play every game", ok: S => ORDER.every(g => S[g]) },
     { id: "day", g: null, ic: "⭐", name: "Daily Player", how: "Play the Game of the Day", ok: () => ls.get("arcade_gotd_played") === today() },
     { id: "lucky", g: null, ic: "🎲", name: "Feeling Lucky", how: "Use Surprise Me", ok: () => !!ls.get("arcade_surprised") }
   ];
@@ -162,7 +168,7 @@
     $("badgeRow").innerHTML = [...got, ...next].slice(0, 10).map(b => `<div class="tile" style="cursor:default">${badgeHTML(b, ids.includes(b.id))}</div>`).join("");
   }
   function paintGames(q) {
-    const EXTRA = { backrooms: "backrooms level 0 horror scary yellow rooms noclip almond water smiler monster exit kane", "hollow-pines": "horror scary tall man monster forest 99 nights jumpscare story guns wolves tunnel helicopter", royale: "fortnite battle royale 100 players shooter guns 3d build storm bus", sus: "among us impostor saboteur crew space vote sus", melon: "melon sandbox playground ragdoll physics tnt", nebula: "space shooter galaxy rocket", tycoon: "phone money business", peaks: "mountains map geography", spelling: "words school", "last-ember": "99 nights forest survival horror", fishing: "fish ocean", graveyard: "zombie halloween tower", runner: "subway run sandwich", bugs: "bug catching net forest" };
+    const EXTRA = { "torque-city": "car cars racing race drift city driving nitro street rivals multiplayer online", backrooms: "backrooms level 0 horror scary yellow rooms noclip almond water smiler monster exit kane", "hollow-pines": "horror scary tall man monster forest 99 nights jumpscare story guns wolves tunnel helicopter", royale: "fortnite battle royale 100 players shooter guns 3d build storm bus", sus: "among us impostor saboteur crew space vote sus", melon: "melon sandbox playground ragdoll physics tnt", nebula: "space shooter galaxy rocket", tycoon: "phone money business", peaks: "mountains map geography", spelling: "words school", "last-ember": "99 nights forest survival horror", fishing: "fish ocean", graveyard: "zombie halloween tower", runner: "subway run sandwich", bugs: "bug catching net forest" };
     const words = (q || "").toLowerCase().split(/\s+/).filter(Boolean);
     const list = ORDER.filter(g => { const hay = (GAMES[g].name + " " + GAMES[g].genre + " " + (EXTRA[g] || "")).toLowerCase(); return words.every(w => hay.includes(w)); });
     $("gamesTitle").textContent = q ? `Results for "${q}"` : "All Games";

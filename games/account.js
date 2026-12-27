@@ -15,6 +15,7 @@
 
   // the save slots of every game
   const KEYS = [
+    "torque-city-1",                     // Torque City
     "deep-blue-fishing-v1", "dbf-sfx",   // Deep Blue Fishing
     "graveyardTD",                       // Graveyard Defense
     "sandwichSprintSave",                // Sandwich Sprint 3D
