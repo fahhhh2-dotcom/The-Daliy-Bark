@@ -1,8 +1,8 @@
 // Now and then a tornado crosses the hills in free drive. It follows the clock, so friends in a room meet the same one.
-import { Twister, far } from './acts.js?v=1798400105';
-import { Path } from './traffic.js?v=1798400105';
-import { $ } from './ui.js?v=1798400105';
-import { cash, earn } from './rivals.js?v=1798400105';
+import { Twister, far } from './acts.js?v=1798402255';
+import { Path } from './traffic.js?v=1798402255';
+import { $ } from './ui.js?v=1798402255';
+import { cash, earn } from './rivals.js?v=1798402255';
 const { hypot, floor, sin, cos, atan2, min, max, round, ceil, PI } = Math;
 export const EVERY = 480, LAST = 165, LEAD = 45;      // seconds: from one to the next, how long it stays, how long after the start of a round it comes
 const WAYS = [

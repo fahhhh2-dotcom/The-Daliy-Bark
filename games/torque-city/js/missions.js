@@ -1,17 +1,17 @@
 // Story missions, jobs around the city, the police, hidden coins, speed cameras and daily challenges.
 import * as THREE from 'three';
-import { U, LAYER, lit } from './gfx.js?v=1798400105';
-import { S, trim } from './materials.js?v=1798400105';
-import { gather, mergeParts, DEPTH } from './world.js?v=1798400105';
-import { person, loadCar } from './cars.js?v=1798400105';
-import { ACTS, Actor, Ring, Twister } from './acts.js?v=1798400105';
-import { STORY, CAST } from './story.js?v=1798400105';
-export { STORY } from './story.js?v=1798400105';
-import { Vehicle, clamp, lerp, sm, wrap } from './vehicle.js?v=1798400105';
-import { Racer, Path } from './traffic.js?v=1798400105';
-import { JUMPS } from './land.js?v=1798400105';
-import { save, store, $, clock } from './ui.js?v=1798400105';
-import { cash, earn } from './rivals.js?v=1798400105';
+import { U, LAYER, lit } from './gfx.js?v=1798402255';
+import { S, trim } from './materials.js?v=1798402255';
+import { gather, mergeParts, DEPTH } from './world.js?v=1798402255';
+import { person, loadCar } from './cars.js?v=1798402255';
+import { ACTS, Actor, Ring, Twister } from './acts.js?v=1798402255';
+import { STORY, CAST } from './story.js?v=1798402255';
+export { STORY } from './story.js?v=1798402255';
+import { Vehicle, clamp, lerp, sm, wrap } from './vehicle.js?v=1798402255';
+import { Racer, Path } from './traffic.js?v=1798402255';
+import { JUMPS } from './land.js?v=1798402255';
+import { save, store, $, clock } from './ui.js?v=1798402255';
+import { cash, earn } from './rivals.js?v=1798402255';
 const { sin, cos, abs, min, max, hypot, atan2, PI, round, ceil, random } = Math, V3 = THREE.Vector3, MPH = 2.23694;
 
 // ---------------------------------------------------------------- people and places
@@ -242,11 +242,17 @@ stranger(pose = 'N_hail') { const i = random() * 8 | 0, c = [[.40, .05, .05], [.
   put(o, x, z, yaw, kind) { const g = this.g; o.position.set(x, g.w.height(x, z), z); o.rotation.y = yaw; o.visible = true; g.st.scene.add(o); (this.things ||= []).push({ o, x, z, kind, y: o.position.y }); }
   fail(why) { if (this.g.over) return; this.why = why; if (this.def.id) (this.fails ||= {})[this.def.id] = (this.fails[this.def.id] || 0) + 1; this.done(false); }
   done(win) {
-    const g = this.g, m = this.m, D = this.def; if (g.over) return; g.over = true; this.quiet(); this.target(null); $('way').hidden = true; m.win = win; const t = m.t, st = win ? (D.time ? 1 + (t < D.time[1] ? 1 : 0) + (t < D.time[0] ? 1 : 0) : 3) : 0; m.stars = st; let pay = 0;
-    if (win) { const i = STORY.indexOf(D), old = i >= 0 ? (save.stars ||= {})[D.id] || 0 : 0; pay = i >= 0 ? (old ? round(D.pay * .25 / 10) * 10 : D.pay) + max(0, st - max(1, old)) * 100 : round((D.pay + (D.tip ? D.tip(t) : 0)) / 5) * 5; earn(pay); if (i >= 0) { save.stars[D.id] = max(old, st); if ((save.story || 0) <= i) save.story = i + 1; this.did('story', 1); } if (D.kind) this.did(D.kind, 1); if (D.won) D.won(); m.up = this.xp(i >= 0 ? 150 + st * 60 : 70); store(); g.sound.win(); g.dash.msg(i >= 0 ? 'Mission complete' : 'Job done', 2); if (D.end) this.say(D.end[0], D.end[1], .3); } else { g.sound.beep(false); g.dash.msg(this.why || 'Mission failed', 2); }
-    setTimeout(() => { if (!g.over || g.mode !== 'job' || this.m !== m) return; const story = STORY.includes(D); $('e-big').textContent = win ? '★'.repeat(st) + '☆'.repeat(3 - st) : 'Failed'; $('e-title').textContent = D.n; $('e-sub').textContent = win ? (story ? st < 3 ? `Your time: ${clock(t).slice(0, -1)}. Three stars under ${clock(D.time[0]).slice(0, -3)}.` : `Your time: ${clock(t).slice(0, -1)}. Perfect run!` : `Time: ${clock(t).slice(0, -1)}`) : this.cp && this.cp.d === D ? `${this.why}. You can go on from this part.` : this.why || ''; if (win && D.last) $('e-sub').textContent = 'The police car is yours now. You can find it in the garage.'; $('e-cash').textContent = pay ? '+' + cash(pay) : ''; const L = this.level(); $('e-list').replaceChildren(...(win ? [['Driver level', L.n + (m.up ? ', new!' : '')], ['Next level', `${L.have} of ${L.need}`], ...(story ? [['Story', `${save.story || 0} of ${STORY.length}`]] : [])] : []).map(([a, b]) => { const d = document.createElement('div'); d.style.gridTemplateColumns = '1fr auto'; for (const x of [a, b]) { const s = document.createElement('span'); s.textContent = x; d.append(s); } return d; })); $('e-menu').textContent = 'Keep driving'; m.nxt = win && story && (save.story || 0) < STORY.length ? this.next : null; $('e-again').textContent = win ? m.nxt ? 'Next mission' : 'Do it again' : 'Try again'; g.screen('result'); }, win ? 3400 : 2100);
+    const g = this.g, m = this.m, D = this.def; if (g.over) return; g.over = true; this.quiet(); this.target(null); $('way').hidden = true; m.win = win; let fresh = false; const t = m.t, st = win ? (D.time ? 1 + (t < D.time[1] ? 1 : 0) + (t < D.time[0] ? 1 : 0) : 3) : 0; m.stars = st; let pay = 0;
+    if (win) { const i = STORY.indexOf(D), old = i >= 0 ? (save.stars ||= {})[D.id] || 0 : 0; pay = i >= 0 ? (old ? round(D.pay * .25 / 10) * 10 : D.pay) + max(0, st - max(1, old)) * 100 : round((D.pay + (D.tip ? D.tip(t) : 0)) / 5) * 5; earn(pay); if (i >= 0) { save.stars[D.id] = max(old, st); if ((save.story || 0) <= i) { save.story = i + 1; fresh = true; } this.did('story', 1); } if (D.kind) this.did(D.kind, 1); if (D.won) D.won(); m.up = this.xp(i >= 0 ? 150 + st * 60 : 70); store(); g.sound.win(); g.dash.msg(i >= 0 ? 'Mission complete' : 'Job done', 2); if (D.end) this.say(D.end[0], D.end[1], .3); } else { g.sound.beep(false); g.dash.msg(this.why || 'Mission failed', 2); }
+    if (fresh && STORY[STORY.indexOf(D) + 1]) return this.onward(m, st, pay, t);
+    setTimeout(() => { if (!g.over || g.mode !== 'job' || this.m !== m) return; const story = STORY.includes(D); $('e-big').textContent = win ? '★'.repeat(st) + '☆'.repeat(3 - st) : 'Failed'; $('e-title').textContent = D.n; $('e-sub').textContent = win ? (story ? st < 3 ? `Your time: ${clock(t).slice(0, -1)}. Three stars under ${clock(D.time[0]).slice(0, -3)}.` : `Your time: ${clock(t).slice(0, -1)}. Perfect run!` : `Time: ${clock(t).slice(0, -1)}`) : this.cp && this.cp.d === D ? `${this.why}. You can go on from this part.` : this.why || ''; if (win && D.last) $('e-sub').textContent = 'The police car is yours now. You can find it in the garage.'; $('e-cash').textContent = pay ? '+' + cash(pay) : ''; const L = this.level(); $('e-list').replaceChildren(...(win ? [['Driver level', L.n + (m.up ? ', new!' : '')], ['Next level', `${L.have} of ${L.need}`], ...(story ? [['Story', `${save.story || 0} of ${STORY.length}`]] : [])] : []).map(([a, b]) => { const d = document.createElement('div'); d.style.gridTemplateColumns = '1fr auto'; for (const x of [a, b]) { const s = document.createElement('span'); s.textContent = x; d.append(s); } return d; })); $('e-menu').textContent = 'Keep driving'; $('e-again').textContent = win ? 'Do it again' : 'Try again'; g.screen('result'); }, win ? 3400 : 2100);
   }
-  again() { const m = this.m, D = this.def; if (m && m.nxt) this.start(m.nxt); else if (D) this.start(D.make ? D.make() : D, true, m && !m.win && this.g.over && this.cp && this.cp.d === D ? this.cp : null); else this.g.free(); }
+  /** The story goes on by itself: stars and money on the screen for a moment, the last words, and then the next mission. */
+  onward(m, st, pay, t) {
+    const g = this.g, nxt = STORY[STORY.indexOf(this.def) + 1], F = $('fade'); let n = 0, was = performance.now(); setTimeout(() => { if (this.m === m) g.dash.points('★'.repeat(st) + '☆'.repeat(3 - st), `+${cash(pay)}, time ${clock(t).slice(0, -3)}`, 9); }, 900);
+    const wait = () => { if (this.m !== m || g.mode !== 'job') return; const now = performance.now(); if (!g.paused) n += min(.6, (now - was) / 1000); was = now; if (n < 4 || ((this.line || this.lines.length) && n < 12)) { setTimeout(wait, 100); return; } F.style.transition = 'opacity .4s'; F.style.opacity = 1; setTimeout(() => { if (this.m === m && g.mode === 'job' && !g.paused) { g.dash.points('', '', .01); this.start(nxt); } F.style.opacity = 0; setTimeout(() => { F.style.transition = ''; }, 450); }, 430); }; setTimeout(wait, 100);
+  }
+  again() { const m = this.m, D = this.def; if (D) this.start(D.make ? D.make() : D, true, m && !m.win && this.g.over && this.cp && this.cp.d === D ? this.cp : null); else this.g.free(); }
   /** Two places side by side on the road you are on. */
   abreast(def) {
     const g = this.g, P = def.from || g.P, R = g.roads, n = R.nearest(P.x, P.z, P.yaw), l = R.lanes.find(q => q.e === n.l.e && q.from === n.l.from && q.n === 0) || n.l, q = l.path.at(clamp(n.d, 2, max(2, l.path.L - 14))), c = cos(q[2]), k = -sin(q[2]), o = def.wide ? 2.5 : 1.75; def.from ||= { x: P.x, z: P.z, yaw: P.yaw }; for (const t of [...g.tr.cars]) if (hypot(t.x - q[0], t.z - q[1]) < 13) g.tr.drop(t); return { cx: q[0] - c * o, cz: q[1] - k * o, yaw: q[2], him: [q[0] + c * o, q[1] + k * o] };

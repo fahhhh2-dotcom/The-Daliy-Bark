@@ -3,7 +3,7 @@ export const NEWS = [
   ['December 27', [
     ['Tornadoes', 'Sometimes one comes over the hills in free drive. Get close, film it and get paid.'],
     ['Photo mode', 'Press P. Move the camera anywhere you like and save the picture.'],
-    ['A new story', '20 missions with sheep, eggs, a balloon and a plane. If you fail, you go on from the same part.'],
+    ['A new story', '20 missions with sheep, eggs, a balloon and a plane. They start one after the other, and if you fail, you go on from the same part.'],
     ['Keep the police car', 'Finish the story and it is yours. H turns the siren on.'],
     ['20 more gold coins', 'They are hidden in the hills. Now there are 40.'],
   ]],
