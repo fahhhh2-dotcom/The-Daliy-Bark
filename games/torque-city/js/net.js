@@ -1,10 +1,10 @@
 // Playing together. Everyone who has the page open shares the city: each page sends its own car about twenty times a second
 // and replays everybody else a moment late, so they move smoothly. Whatever arrives is checked before it is used.
 import * as THREE from 'three';
-import { save, store, $ } from './ui.js';
-import { SPECS } from './cars.js';
-import { PALETTE } from './traffic.js';
-import { enter, newCode, cleanCode } from './link.js';
+import { save, store, $ } from './ui.js?v=1798385097';
+import { SPECS } from './cars.js?v=1798385097';
+import { PALETTE } from './traffic.js?v=1798385097';
+import { enter, newCode, cleanCode } from './link.js?v=1798385097';
 const { sin, cos, min, max, abs, hypot, floor, round, PI } = Math, clamp = (v, a, b) => v < a ? a : v > b ? b : v, wrap = (a) => { while (a > PI) a -= 2 * PI; while (a < -PI) a += 2 * PI; return a; };
 const CARS = ['gt', 'super', 'muscle', 'truck', 'bike'], CITY = ['sedan', 'hatch', 'suv', 'van', 'bus'], num = (v, a, b, d = 0) => typeof v === 'number' && isFinite(v) ? clamp(v, a, b) : d;
 const FIRST = ['Lucky', 'Turbo', 'Rapid', 'Copper', 'Midnight', 'Silver', 'Sunny', 'Electric', 'Sly', 'Dusty', 'Royal', 'Wild'], LAST = ['Fox', 'Otter', 'Lynx', 'Heron', 'Moose', 'Gecko', 'Badger', 'Raven', 'Tiger', 'Panda', 'Koala', 'Bison'], pick = (a) => a[floor(Math.random() * a.length)];
@@ -40,7 +40,7 @@ export class Net {
   }
   /** On an ordinary website: make a room or walk into one. */
   async code(c) {
-    c = cleanCode(c) || newCode(); if (c.length < 4) return; this.quit(); this.why = 'join'; this.wanted = c; try { const r = await enter(c, window.torquePeerServer); if (this.wanted !== c) { r.leave(); return; } this.room = r; try { history.replaceState(null, '', '#' + c); } catch (e) { /* embedded */ } this.plug(); } catch (e) { if (this.wanted === c) { this.why = 'fail'; this.wanted = null; } }
+    const fresh = !cleanCode(c); c = cleanCode(c) || newCode(); if (c.length < 4) return; this.quit(); this.why = 'join'; this.wanted = c; try { const r = await enter(c, window.torquePeerServer, fresh); if (this.wanted !== c) { r.leave(); return; } this.room = r; try { history.replaceState(null, '', '#' + c); } catch (e) { /* embedded */ } this.plug(); } catch (e) { if (this.wanted === c) { this.why = 'fail'; this.wanted = null; } }
   }
   quit() { if (this.room && this.room.leave) this.room.leave(); this.room = null; this.on = false; this.wanted = null; this.all.clear(); this.meet = null; this.why = this.web ? 'code' : 'off'; if (this.web) try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* embedded */ } }
   plug() {
@@ -73,7 +73,7 @@ export class Net {
     const out = []; if (this.g.mode === 'race') return out; const now = this.now(), N = this.g.st.time.night > .3 ? 1 : 0; for (const o of this.all.values()) if (o.m === 1) for (const c of o.city.values()) { const e = min(.5, now - c.at), px = c.tx + sin(c.ty) * c.v * e, pz = c.tz + cos(c.ty) * c.v * e, k = min(1, dt * 9); c.x += (px - c.x) * k; c.z += (pz - c.z) * k; c.yaw = wrap(c.yaw + wrap(c.ty - c.yaw) * k); c.vx = sin(c.yaw) * c.v; c.vz = cos(c.yaw) * c.v; c.r = 0; c.spin = (c.spin + c.v * dt / .34) % 6.2832; c.lamp[0] = N; c.lamp[1] = N * .5; out.push(c); } return out;
   }
   send(now) {
-    const g = this.g, P = g.P, drive = g.mode === 'free' || g.mode === 'race' || g.mode === 'rush', alone = !this.all.size, gap = alone ? 1 : drive && g.scr === 'drive' ? .05 : .4; if (now - this.sent < gap) return; this.sent = now; const still = g.scr === 'pause' || (g.scr === 'settings' && g.back === 'pause');
+    const g = this.g, P = g.P, drive = g.mode === 'free' || g.mode === 'race' || g.mode === 'rush', alone = !this.all.size, gap = alone ? 1 : drive && g.scr === 'drive' ? .05 : .4; if (now - this.sent < gap) return; this.sent = now; const still = g.scr === 'pause' || (g.scr === 'settings' && g.back === 'pause') || (g.scr === 'online' && g.from === 'pause');
     const f = (P.boost ? 1 : 0) | (g.horning ? 2 : 0) | ((abs(P.slipR) > .16 && P.speed > 6) || P.wheelspin > .5 || (P.hand > .5 && P.speed > 5) ? 4 : 0) | (P.brk > .1 && P.vf > .5 ? 8 : 0) | (P.gear === 0 && P.vf < -.4 ? 16 : 0) | (g.dmg && g.dmg.total > .5 ? 32 : 0) | (P.air && P.airT > .1 ? 64 : 0), s = pack(now, still ? { ...P, vx: 0, vz: 0, r: 0 } : P); s.push(f);
     const o = { v: 1, n: save.name, c: CARS.indexOf(save.car), k: g.look(save.car).color.slice(1), m: drive ? g.mode === 'race' && g.meet ? 2 : 1 : 0, s, r: null }, m = this.meet;
     if (m) { o.r = { i: m.i, k: m.k, l: m.l, h: m.host ? 1 : 0, p: round(g.mode === 'race' ? g.ps : 0), d: g.over && g.myTime ? round(g.myTime * 100) : 0 }; if (m.host) { o.r.c = round(max(-.1, m.cd) * 10); if (m.run) { o.r.g = m.grid; if (g.mode === 'race') o.r.a = g.racers.map(r => { const a = pack(now, r.v); a.push(CARS.indexOf(r.type), round(r.prog), round((r.done || 0) * 100)); return a; }); } } }

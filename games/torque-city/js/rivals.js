@@ -1,10 +1,10 @@
 // Rival drivers who wait beside their cars around the city, what they pay, and what the money buys.
 import * as THREE from 'three';
-import { U, LAYER, lit } from './gfx.js';
-import { person, SPECS } from './cars.js';
-import { trim } from './materials.js';
-import { DEPTH } from './world.js';
-import { save, store } from './ui.js';
+import { U, LAYER, lit } from './gfx.js?v=1798385097';
+import { person, SPECS } from './cars.js?v=1798385097';
+import { trim } from './materials.js?v=1798385097';
+import { DEPTH } from './world.js?v=1798385097';
+import { save, store } from './ui.js?v=1798385097';
 const { sin, cos, abs, min, max, hypot, atan2, PI } = Math, wrap = (a) => { while (a > PI) a -= 2 * PI; while (a < -PI) a += 2 * PI; return a; };
 
 /** Each rival owns a loop and waits at its start line. nodes are street corners: [column, row]. */

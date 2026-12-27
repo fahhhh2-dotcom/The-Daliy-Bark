@@ -1,6 +1,6 @@
 // Every surface in the game. Standard physically based shading from three.js, extended with our own GLSL.
 import * as THREE from 'three';
-import { U, lit, inject } from './gfx.js';
+import { U, lit, inject } from './gfx.js?v=1798385097';
 
 export const S = {};             // finished materials by name
 export const M = { uWC: { value: null }, uWN: { value: null }, uGC: { value: null }, uGN: { value: null }, uRoad: { value: null }, uRooms: { value: null }, uTile: { value: [] }, uTileG: { value: [] }, uCube: { value: null }, uCubeOn: { value: 0 }, uLeafA: { value: null } };
@@ -61,7 +61,7 @@ function layered(name, arrC, arrN, tile, count, ground) {
     f = inject(f, '#include <fog_pars_fragment>', RIPPLE);
     f = f.replace('#include <map_fragment>', /* glsl */`
       float lay = floor( vMat.x * 255. + .5 ); vec2 muv = vUvM / uTile[ int( lay ) ];
-      vec4 wC = texture( uWC, vec3( muv, lay ) ), wN = texture( uWN, vec3( muv, lay ) );
+      vec4 wC = texture( uWC, vec3( muv, lay ), uLod ), wN = texture( uWN, vec3( muv, lay ), uLod );
       vec3 gN = inverseTransformDirection( normalize( vNormal ), viewMatrix );
       vec3 mac = texture2D( uNoise, vWPos.xz * .0105 + vec2( vWPos.y * .013 ) ).rgb, mic = texture2D( uNoise, vWPos.xz * .11 + vec2( vWPos.y * .09, vWPos.y * .05 ) ).rgb;
       diffuseColor.rgb = wC.rgb * vTint * ( .80 + .40 * mac.r ) * ( .93 + .14 * mic.g );
@@ -210,8 +210,8 @@ function road(aniso) {
     f = inject(f, FHEAD, 'uniform sampler2DArray uRoad, uGC, uGN; flat varying float vLay; varying vec2 vRU;');
     f = inject(f, '#include <fog_pars_fragment>', RIPPLE);
     f = f.replace('#include <map_fragment>', /* glsl */`
-      vec3 rd = texture( uRoad, vec3( vRU, vLay ) ).rgb; vec2 q = vWPos.xz; float dist = length( vViewPosition );
-      vec3 a1 = texture( uGC, vec3( q / 3., 0. ) ).rgb, a2 = texture( uGC, vec3( q.yx / 11.3 + .37, 0. ) ).rgb; vec3 nr = texture( uGN, vec3( q / 3., 0. ) ).rgb;
+      vec3 rd = texture( uRoad, vec3( vRU, vLay ), uLod ).rgb; vec2 q = vWPos.xz; float dist = length( vViewPosition );
+      vec3 a1 = texture( uGC, vec3( q / 3., 0. ), uLod ).rgb, a2 = texture( uGC, vec3( q.yx / 11.3 + .37, 0. ) ).rgb; vec3 nr = texture( uGN, vec3( q / 3., 0. ) ).rgb;
       float big = texture2D( uNoise, q * .017 ).r, fine = texture2D( uNoise, q * .37 ).b;
       a1 = mix( vec3( .058, .057, .055 ), a1, .52 ); vec3 asph = a1 * ( .62 + a2.g * 5.6 ) * ( rd.r * 2. ) * ( .82 + .36 * big ) * .98;
       float wear = .10 + .55 * smoothstep( .35, .75, texture2D( uNoise, q * .083 + .2 ).r ), aa = max( fwidth( rd.g ), fwidth( rd.b ) ) * .7 + .03;

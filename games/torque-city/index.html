@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#0d0e10">
 <link rel="icon" href="../icon-192.png"><link rel="apple-touch-icon" href="../icon-180.png">
 <meta property="og:title" content="Torque City"><meta property="og:description" content="Race through a realistic 3D city: challenge rivals for cash, upgrade your car, and drive with friends by room code."><meta property="og:type" content="website"><meta property="og:image" content="https://thedailybark.dog/games/torque-city/cover.jpg"><meta name="twitter:card" content="summary_large_image">
-<script>window.ARCADE_NO_BACK = true;</script>
+<script>window.ARCADE_NO_BACK = true; window.TQV = "eb222cab";</script>
 <script src="../account.js"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -28,7 +28,7 @@ h1,h2,p{margin:0}
 .btn.go{background:var(--red);color:#fff}
 .btn.go:hover{background:#ff4a41;color:#fff}
 .screen{position:fixed;inset:0;display:none;padding:calc(28px + var(--st)) calc(clamp(18px,4vw,64px) + var(--sr)) calc(28px + var(--sb)) calc(clamp(18px,4vw,64px) + var(--sl))}
-body[data-screen=load] #load,body[data-screen=menu] #menu,body[data-screen=garage] #garage,body[data-screen=race] #race,body[data-screen=settings] #settings,body[data-screen=pause] #pause,body[data-screen=result] #result,body[data-screen=online] #online{display:flex}
+body[data-screen=load] #load,body[data-screen=pick] #pick,body[data-screen=menu] #menu,body[data-screen=garage] #garage,body[data-screen=race] #race,body[data-screen=settings] #settings,body[data-screen=pause] #pause,body[data-screen=result] #result,body[data-screen=online] #online{display:flex}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -70,6 +70,7 @@ body.pad .parts button:focus:not(:disabled){background:var(--ink);color:#111;out
 .seg button{min-height:44px;padding:0 16px;font-weight:600}
 .seg button[aria-pressed=true]{background:var(--ink);color:#111}
 .keys{color:var(--dim);font-size:17px}
+.soft{background:#ffc62e;color:#1a1400;padding:10px 14px;font-size:18px;max-width:62ch;align-self:flex-start}.soft b{font-weight:700}.soft[hidden]{display:none}
 .keys b{color:var(--ink);font-weight:600}
 body.touch:not(.pad) #menu .keys{display:none}
 @media(max-width:700px){#menu .keys{display:none}.acts small{display:none}.head{flex-direction:column}}
@@ -78,13 +79,14 @@ body.touch:not(.pad) #menu .keys{display:none}
 <section class="screen" id="menu">
   <div class="head"><h1 class="logo">Torque City</h1><div class="corner"><a class="btn link" href="../">Arcade</a><button class="btn" id="m-full">Full screen</button></div></div>
   <nav class="acts">
-    <button id="m-free">Free drive <small>Explore, drift, jump</small></button>
+    <button id="m-free">Free drive <small>Alone or with friends</small></button>
     <button id="m-race">Street race <small>Five rivals, three circuits</small></button>
     <button id="m-rush">Checkpoint rush <small>Beat the clock</small></button>
-    <button id="m-online">Play with friends <small id="m-here">Same city, live</small></button>
+    <button id="m-online">Friends <small id="m-here">Rooms and races</small></button>
     <button id="m-garage">Garage <small id="m-car">Vesper GT</small></button>
     <button id="m-set">Settings <small>Graphics, sound, units</small></button>
   </nav>
+  <p class="soft" id="soft" hidden>Your browser is not using your graphics card, so the picture is rough and slow. In the browser's settings, search for <b>graphics acceleration</b>, turn it on and restart the browser.</p>
   <div class="foot">
     <div class="seg" id="times" role="group" aria-label="Time of day"></div>
     <p class="keys" id="m-keys"><b>Arrows</b> or <b>WASD</b> drive, <b>Space</b> drift, <b>Shift</b> or <b>X</b> nitro, <b>C</b> camera</p>
@@ -151,6 +153,23 @@ body.touch:not(.pad) .help,body.touch .desk{display:none}
 @media(max-height:460px){.screen{padding-top:calc(14px + var(--st));padding-bottom:calc(14px + var(--sb))}.panel{gap:10px;padding:12px 20px}.panel h2{font-size:32px}.routes button{grid-template-columns:70px 1fr;column-gap:12px;padding:10px;gap:2px}.routes canvas{grid-row:1/4}.routes b{font-size:20px}.routes span{font-size:15px}.setg{gap:6px 20px}.setg .seg button{min-height:36px}.setg input[type=range]{height:34px}.rank{font-size:17px}.rank div{padding:2px 10px}.big{font-size:60px}.btn{min-height:42px}#pause .acts button{font-size:24px;padding:7px 14px}}
 @media(max-width:640px){.routes{grid-template-columns:minmax(0,1fr)}.routes button{grid-template-columns:88px 1fr;column-gap:12px}.routes canvas{grid-row:1/4}.setg{grid-template-columns:minmax(0,1fr);gap:6px}.help{columns:1}}
 </style>
+<style>
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.two button{display:grid;gap:4px;align-content:end;text-align:left;min-height:150px;padding:18px;background:rgba(255,255,255,.08)}
+.two b{font:italic 800 38px/1 "Barlow Condensed","Arial Narrow",sans-serif}.two span{font-size:19px;opacity:.85}
+.two .gold{background:#ffc62e;color:#1b1400}.two button:hover,.two button:focus-visible{background:var(--ink);color:#111;outline:0}
+#pick .panel{width:min(680px,100%)}#pick input{min-height:46px;padding:0 14px;background:rgba(255,255,255,.08);border:2px solid var(--line);width:140px;font-weight:600;font-size:20px;text-transform:uppercase}
+#pick p{color:var(--dim);min-height:1.4em}
+@media(max-width:560px){.two{grid-template-columns:1fr}.two button{min-height:0}}
+@media(max-height:460px){.two button{min-height:84px;padding:12px}.two b{font-size:28px}.two span{font-size:16px}#pick input{min-height:38px}}
+</style>
+<section class="screen" id="pick"><div class="panel">
+  <h2>Free drive</h2>
+  <div class="two"><button id="f-solo"><b>On your own</b><span>The whole city to yourself, with traffic and rivals</span></button><button id="f-mates" class="gold"><b>With friends</b><span>Drive around the same city together, up to 8 of you</span></button></div>
+  <div class="row"><label for="f-code">Did a friend send you a code?</label><input id="f-code" maxlength="8" placeholder="Code" autocomplete="off" spellcheck="false"><button class="btn" id="f-join">Join them</button></div>
+  <div class="row" style="justify-content:space-between"><p id="f-note" role="status"></p><button class="btn" id="f-back">Back</button></div>
+</div></section>
+
 <section class="screen" id="race"><div class="panel">
   <h2>Pick a circuit</h2>
   <div class="routes" id="routes"></div>
@@ -176,7 +195,7 @@ body.touch:not(.pad) .help,body.touch .desk{display:none}
 <style>
 #online .panel{width:min(640px,100%)}
 #online input{min-height:46px;padding:0 14px;background:rgba(255,255,255,.08);border:2px solid var(--line);width:min(260px,100%);font-weight:600;font-size:20px}
-.list{display:grid;gap:2px;font-size:20px}.list div{display:grid;grid-template-columns:14px 1fr auto;gap:12px;align-items:center;padding:7px 12px;background:rgba(255,255,255,.06)}.list i{width:14px;height:14px;border-radius:50%}.list span,.how{color:var(--dim)}
+.list{display:grid;gap:2px;font-size:20px}.list div{display:grid;grid-template-columns:14px 1fr auto;gap:12px;align-items:center;padding:7px 12px;background:rgba(255,255,255,.06)}.list i{width:14px;height:14px;border-radius:50%}.list .btn{min-height:36px;padding:0 14px;font-size:18px}.list .at{display:flex;gap:12px;align-items:center;justify-content:flex-end}.list span,.how{color:var(--dim)}
 .how{display:grid;gap:4px;padding:0 0 0 22px;margin:0}
 .btn:disabled{opacity:.5;cursor:default}
 .code{font:italic 800 44px/1 "Barlow Condensed","Arial Narrow",sans-serif;letter-spacing:.06em;color:#ffc62e}
@@ -195,7 +214,7 @@ body.touch:not(.pad) .help,body.touch .desk{display:none}
 
 <section class="screen" id="pause"><div class="panel" style="width:min(380px,100%)">
   <h2>Paused</h2>
-  <nav class="acts" style="width:100%"><button id="p-resume">Keep driving</button><button id="p-restart">Start again</button><button id="p-set">Settings</button><button id="p-menu">Main menu</button></nav>
+  <nav class="acts" style="width:100%"><button id="p-resume">Keep driving</button><button id="p-restart">Start again</button><button id="p-mates">Friends</button><button id="p-set">Settings</button><button id="p-menu">Main menu</button></nav>
   <p id="p-hint" style="color:var(--dim)" hidden></p>
 </div></section>
 
@@ -226,6 +245,14 @@ body[data-screen=drive] #hud{display:block}
 #pts{position:absolute;left:0;right:0;top:15%;text-align:center;font-weight:700;font-size:30px;opacity:0;transition:opacity .2s}
 #pts small{font-weight:600;font-size:19px;color:var(--ink);display:block}
 #fps{position:absolute;left:calc(12px + var(--sl));top:calc(10px + var(--st));font-size:15px;color:var(--dim)}
+#party{position:absolute;left:calc(24px + var(--sl));top:calc(20px + var(--st));display:grid;gap:6px;font-size:18px;font-weight:600}
+#party[hidden],#party [hidden]{display:none}#pt-room{display:flex;gap:10px;align-items:center;background:rgba(13,14,16,.72);padding:6px 6px 6px 12px;pointer-events:auto;text-shadow:none}#pt-room b{font:italic 800 26px/1 "Barlow Condensed","Arial Narrow",sans-serif;letter-spacing:.05em;color:#ffc62e}
+#pt-copy{min-height:36px;padding:0 12px;background:#ffc62e;color:#1b1400;font-weight:700}
+#pt-list{display:grid;gap:2px;background:rgba(13,14,16,.60);padding:5px 12px;text-shadow:none;width:fit-content}#pt-list div{display:flex;gap:8px;align-items:center}#pt-list i{width:11px;height:11px;border-radius:50%;flex:none}#pt-list span{color:var(--dim);font-weight:500}
+#fps:not([hidden])~#party{top:calc(38px + var(--st))}
+body.touch #party{left:calc(140px + var(--sl));top:calc(12px + var(--st));font-size:16px}body.touch #pt-room>span{display:none}
+@media(max-width:760px){body.touch #party{left:calc(16px + var(--sl));top:calc(214px + var(--st))}}
+@media(max-height:460px){body.touch #party{left:calc(140px + var(--sl));top:calc(10px + var(--st))}}
 #ask{position:absolute;left:16px;right:16px;margin:auto;width:fit-content;bottom:calc(34px + var(--sb));display:flex;gap:18px;align-items:center;background:rgba(13,14,16,.82);padding:12px 12px 12px 20px;pointer-events:auto;text-shadow:none;max-width:calc(100vw - 32px)}
 #ask b{display:block;font-size:24px;font-weight:700;line-height:1.15}#ask span{font-size:18px}
 #ask-go{display:flex;gap:10px;align-items:center;min-height:50px;padding:0 20px 0 12px;background:#ffc62e;color:#1b1400;font-weight:700}#ask-go span{font-size:22px}
@@ -253,7 +280,7 @@ body.touch #clock{left:calc(14px + var(--sl));width:112px;bottom:auto;top:calc(1
 </style>
 <div id="hud">
   <div id="tags"></div><div id="top"></div><div id="pts"></div><div id="msg" role="status"></div><div id="fps" hidden></div>
-  <div id="clock" hidden></div><canvas id="map" width="392" height="392" aria-label="Map"></canvas>
+  <div id="party" hidden><div id="pt-room"><span>Room</span><b id="pt-code"></b><button id="pt-copy">Copy invite link</button></div><div id="pt-list"></div></div><div id="clock" hidden></div><canvas id="map" width="392" height="392" aria-label="Map"></canvas>
   <div id="dash"><svg viewBox="0 0 250 214" aria-hidden="true"><path id="rbg" d="M14 176A116 116 0 0 1 226 100" fill="none" stroke="rgba(10,10,12,.55)" stroke-width="12"/><path id="rev" d="M14 176A116 116 0 0 1 226 100" fill="none" stroke="#f4f3ef" stroke-width="12"/></svg><div id="spd">0</div><div id="gear">1</div><div id="unit">mph</div><div id="nos"><i></i><span>Nitro</span></div></div>
   <div id="ask" hidden><div><b id="ask-t"></b><span id="ask-s"></span></div><button id="ask-go"><kbd id="ask-k">E</kbd><span id="ask-l">Race</span></button></div>
   <div id="btns"><button id="b-full" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button><button id="b-cam" aria-label="Change camera"><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg></button><button id="b-pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 4v16M16 4v16"/></svg></button></div>
@@ -261,6 +288,6 @@ body.touch #clock{left:calc(14px + var(--sl));width:112px;bottom:auto;top:calc(1
 </div>
 
 <script type="importmap">{"imports":{"three":"./js/lib/three.module.min.js","three/addons/":"./js/lib/"}}</script>
-<script type="module" src="js/main.js"></script>
+<script type="module" src="js/main.js?v=1798385097"></script>
 </body>
 </html>

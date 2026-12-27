@@ -1,6 +1,6 @@
 // Things that move for a moment: tyre smoke, sparks, spray, skid marks, rain, flames and knocked-over street furniture.
 import * as THREE from 'three';
-import { U, LAYER } from './gfx.js';
+import { U, LAYER } from './gfx.js?v=1798385097';
 const V3 = THREE.Vector3, R = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
 
 const PV = /* glsl */`
@@ -82,7 +82,7 @@ export class FX {
   flame(x, y, z, vx, vz, dx, dz) { this.glow.add({ x, y, z, vx: vx + dx * R(4, 9), vy: R(-.2, .4), vz: vz + dz * R(4, 9), s: R(.07, .13), gs: -.1, a: R(1.2, 2.6), life: R(.05, .12), c: [.32, .55, 1.5], fadeIn: .001 }); }
   update(dt, camVel) {
     const c = this.st.cam.position; for (const f of [...this.fountains]) { f.t -= dt; if (f.t <= 0) { this.fountains.splice(this.fountains.indexOf(f), 1); continue; } if ((f.x - c.x) ** 2 + (f.z - c.z) ** 2 > 9e3) continue; for (let i = 0; i < 3 * this.k + 1; i++) this.smoke.add({ x: f.x + R(-.1, .1), y: .3, z: f.z + R(-.1, .1), vx: R(-1.3, 1.3), vy: R(7, 10.5) * Math.min(1, f.t), vz: R(-1.3, 1.3), s: R(.14, .28), gs: .55, a: .42, life: R(1.0, 1.6), c: [.85, .94, 1], g: 9.8, floor: .1, fadeIn: .02 }); }
-    this.debris.update(dt, c); this.smoke.update(dt); this.glow.update(dt); this.rain.cam.value.copy(c); this.rain.vel.value.copy(camVel); this.rain.depth.value = this.st.post.main.depthTexture; this.rain.res.value.set(this.st.post.w, this.st.post.h);
+    this.debris.update(dt, c); this.smoke.update(dt); this.glow.update(dt); this.rain.cam.value.copy(c); this.rain.vel.value.copy(camVel); this.rain.depth.value = this.st.post.main.depthTexture; this.rain.res.value.set(this.st.post.W, this.st.post.H);
   }
   after() { this.skids.after(); }
 }

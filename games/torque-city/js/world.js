@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { U, LAYER, lit } from './gfx.js';
-import { S, M, makeMaterials, noiseTexture, textureArray } from './materials.js';
+import { U, LAYER, lit } from './gfx.js?v=1798385097';
+import { S, M, makeMaterials, noiseTexture, textureArray } from './materials.js?v=1798385097';
 
 const V3 = THREE.Vector3, D2R = Math.PI / 180;
 export const WALLS = ['brick_red', 'brick_tan', 'brick_dark', 'brick_white', 'limestone', 'granite', 'terracotta', 'concrete', 'stucco', 'panel', 'corrugated', 'wood', 'fabric', 'metal', 'bark', 'roof', 'sidewalk', 'grass'];
@@ -14,7 +14,7 @@ const KIND = { lamp: 0, lampred: 1, neon: 2, sigR: 3, sigY: 4, sigG: 5, dont: 6,
 export class Loader {
   constructor(base, onProgress) { this.base = base; this.cb = onProgress; this.got = 0; this.total = 1; this.known = {}; }
   async bytes(path) {
-    const r = await fetch(this.base + path); if (!r.ok) throw new Error(path + ' ' + r.status);
+    const r = await fetch(this.base + path + (window.TQV ? '?v=' + window.TQV : '')); if (!r.ok) throw new Error(path + ' ' + r.status);
     if (!r.body) { const b = await r.arrayBuffer(); this.add(b.byteLength); return b; }
     const rd = r.body.getReader(), parts = []; let n = 0;
     for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; this.add(value.length); }

@@ -1,7 +1,7 @@
 // The stage: renderer, times of day, quality presets and the order things are drawn each frame.
 import * as THREE from 'three';
-import { U, LAYER, Sky, Shadows, Post, Q } from './gfx.js';
-import { M, S } from './materials.js';
+import { U, LAYER, Sky, Shadows, Post, Q } from './gfx.js?v=1798385097';
+import { M, S } from './materials.js?v=1798385097';
 const V3 = THREE.Vector3;
 const dir = (elev, az) => new V3(Math.cos(elev * Math.PI / 180) * Math.sin(az * Math.PI / 180), Math.sin(elev * Math.PI / 180), Math.cos(elev * Math.PI / 180) * Math.cos(az * Math.PI / 180)).normalize();
 
@@ -38,25 +38,32 @@ class Cycle {
     const st = this.st, sky = st.sky, D = this.dT, h = now / D, n = floor(h), k = h - n, H = sky.rt.height, q = this.q ||= [...sky.keys()], full = (rt, t) => sky.rows(rt, daylight(t * D), 0, H);
     if (n !== this.n) {
       if (n === this.n + 1) { if (this.row < H) sky.rows(q[2], this.next, this.row, H); q.push(q.shift()); st.shadows.beginFar(daylight((n + .6) * D).lamp); }
-      else { full(q[0], n); full(q[1], n + 1); st.shadows.todo = null; st.shadows.renderFar(daylight(now).lamp); st.post.first = true; this.at = -1; }
+      else { full(q[0], n); full(q[1], n + 1); st.shadows.todo = null; st.shadows.renderFar(daylight(now).lamp); if (abs(n - this.n) > 8) st.post.first = true; this.at = -1; }
       this.n = n; this.row = 0; this.next = daylight((n + 2) * D);
     }
     const want = min(H, Math.ceil(H * min(1, (k + .03) * 1.12))); if (want > this.row) { sky.rows(q[2], this.next, this.row, want); this.row = want; } st.shadows.stepFar();
     const p = daylight(now); if (this.f++ % 2 === 0 || this.at < 0) sky.blend(q[0], q[1], k); sky.disc(p); if (this.at < 0 || abs(now - this.at) > (st.q.ao ? .25 : .7)) { this.at = now; st.scene.environment = sky.ambient(p.ground, st.q.cube ? 1024 : 512); } st.apply(p);
   }
 }
+// outPx: most pixels sent to the screen. maxPx: most pixels the 3D scene is drawn at. scale: the second as a share of the first, per side.
 export const QUALITY = {
-  low: { label: 'Low', scale: .72, maxPx: 900e3, tex: 0, aniso: 2, taps: 4, samples: 2, fxaa: true, ao: false, bloom: 4, rays: false, blur: 0, mirror: 0, cube: 0, shN: 1024, shF: 2048, shEvery: 2, lod: .55, props: .6, sky: 1024, traffic: 14, parked: 90 },
-  medium: { label: 'Medium', scale: .9, maxPx: 1.6e6, tex: 1, aniso: 4, taps: 5, samples: 2, fxaa: false, ao: true, bloom: 5, rays: true, blur: 5, mirror: .33, cube: 0, shN: 1536, shF: 2048, shEvery: 1, lod: .8, props: .85, sky: 1536, traffic: 22, parked: 170 },
-  high: { label: 'High', scale: 1, maxPx: 2.6e6, tex: 1, aniso: 8, taps: 8, samples: 4, fxaa: false, ao: true, bloom: 6, rays: true, blur: 8, mirror: .5, cube: 128, shN: 2048, shF: 4096, shEvery: 1, lod: 1, props: 1, sky: 2048, traffic: 30, parked: 260 },
-  ultra: { label: 'Ultra', scale: 1, maxPx: 6e6, tex: 1, aniso: 16, taps: 12, samples: 4, fxaa: false, ao: true, bloom: 6, rays: true, blur: 12, mirror: .75, cube: 256, shN: 3072, shF: 4096, shEvery: 1, lod: 1.7, props: 1.5, sky: 3072, traffic: 38, parked: 400 },
+  low: { label: 'Low', outPx: 2.1e6, maxPx: 1.0e6, scale: .64, lite: true, tex: 0, aniso: 4, samples: 0, ao: false, bloom: 4, rays: false, blur: 0, mirror: 0, cube: 0, shN: 1024, shF: 2048, shEvery: 2, lod: .55, props: .6, sky: 1536, traffic: 14, parked: 90 },
+  medium: { label: 'Medium', outPx: 3.0e6, maxPx: 1.8e6, scale: .80, tex: 1, aniso: 8, samples: 0, ao: true, bloom: 5, rays: true, blur: 8, mirror: .4, cube: 0, shN: 1536, shF: 2048, shEvery: 1, lod: .8, props: .85, sky: 1536, traffic: 22, parked: 170 },
+  high: { label: 'High', outPx: 4.2e6, maxPx: 3.2e6, scale: 1, tex: 1, aniso: 16, samples: 2, ao: true, bloom: 6, rays: true, blur: 12, mirror: .5, cube: 128, shN: 2048, shF: 4096, shEvery: 1, lod: 1, props: 1, sky: 2048, traffic: 30, parked: 260 },
+  ultra: { label: 'Ultra', outPx: 9e6, maxPx: 8.4e6, scale: 1, tex: 1, aniso: 16, samples: 4, ao: true, bloom: 6, rays: true, blur: 16, mirror: .75, cube: 256, shN: 3072, shF: 4096, shEvery: 1, lod: 1.7, props: 1.5, sky: 3072, traffic: 38, parked: 400 },
 };
+/** What the graphics chip can probably take. The game keeps adjusting this while you play. */
+export function guess(gl, phone) {
+  let n = ''; try { const e = gl.getExtension('WEBGL_debug_renderer_info'); n = String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); } catch (e) { }
+  const soft = /swiftshader|llvmpipe|softpipe|basic render|software/i.test(n); if (soft) return { name: n, soft, level: 'low' }; if (phone) return { name: n, level: (navigator.deviceMemory || 4) >= 6 ? 'medium' : 'low' };
+  return { name: n, level: /geforce|nvidia|quadro|rtx|gtx|radeon (rx|pro)|arc\b|apple m/i.test(n) ? 'high' : /intel|radeon|vega|mali|adreno|powervr/i.test(n) ? 'medium' : 'high' };
+}
 
 export class Stage {
   constructor(canvas, q) {
-    this.q = { ...QUALITY[q] }; this.qName = q; Q.taps = this.q.taps;
     const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, depth: false, powerPreference: 'high-performance' });
     r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping; r.autoClear = true; r.info.autoReset = false; r.setClearColor(0, 1);
+    q = q(r.getContext()); this.q = { ...QUALITY[q] }; this.qName = q;
     this.scene = new THREE.Scene(); this.over = new THREE.Scene(); this.scene.fog = new THREE.Fog(0, 1, 2); this.cam = new THREE.PerspectiveCamera(60, 1, .35, 3600); this.cam.layers.set(LAYER.MAIN);
     this.sun = new THREE.DirectionalLight(0xffffff, 1); this.sun.layers.enableAll(); this.scene.add(this.sun, this.sun.target);
     this.shadows = new Shadows(r, this.q.shN, this.q.shF); this.post = new Post(r); this.scaleAuto = 1; this.frame = 0; this.focus = new V3(); this.hideForCube = [];
@@ -68,13 +75,13 @@ export class Stage {
   }
   setQuality(n) {
     const o = this.q; this.q = { ...QUALITY[n], tex: o.tex }; this.qName = n; const q = this.q; if (q.cube !== o.cube) this.makeCube(); this.shadows.resize(q.shN, q.shF);
-    if (q.taps !== o.taps) { Q.taps = q.taps; const s = new Set(); this.scene.traverse(m => { if (m.material) s.add(m.material); }); s.forEach(m => { m.needsUpdate = true; }); }
   }
   init() { this.sky = new Sky(this.r, this.q.sky); this.scene.add(this.sky.dome); }
   resize(w, h, dpr) {
-    this.vw = w; this.vh = h; this.dpr = dpr; let s = Math.min(dpr, 2) * this.q.scale * this.scaleAuto; const px = w * h * s * s; if (px > this.q.maxPx * this.scaleAuto ** 2) s *= Math.sqrt(this.q.maxPx * this.scaleAuto ** 2 / px);
-    const W = Math.max(320, Math.round(w * s)), H = Math.max(180, Math.round(h * s)); this.r.setPixelRatio(1); this.r.setSize(W, H, false); U.uVh.value = H; this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
-    this.post.size(W, H, { ao: this.q.ao, bloom: this.q.bloom, rays: this.q.rays, blur: this.q.blur, samples: this.q.samples, fxaa: this.q.fxaa });
+    this.vw = w; this.vh = h; this.dpr = dpr; const q = this.q, even = (v, lo) => Math.max(lo, Math.round(v / 2) * 2); let d = Math.min(dpr, 3); if (w * h * d * d > q.outPx * (this.small || 1)) d = Math.sqrt(q.outPx * (this.small || 1) / (w * h));
+    const OW = Math.max(320, Math.round(w * d)), OH = Math.max(180, Math.round(h * d)); let s = q.scale * this.scaleAuto; s = Math.min(s, Math.sqrt(q.maxPx * this.scaleAuto ** 2 / (OW * OH))); s = Math.min(1, Math.max(s, .5, 420 / Math.min(OW, OH)));
+    const W = s > .97 ? OW : even(OW * s, 320), H = s > .97 ? OH : even(OH * s, 180); this.r.setPixelRatio(1); this.r.setSize(OW, OH, false); U.uVh.value = H; this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
+    this.post.size(W, H, { ao: q.ao, bloom: q.bloom, rays: q.rays, blur: q.blur, samples: q.samples, lite: !!q.lite }, OW, OH);
     if (this.mirror) this.mirror.dispose(); this.mirror = null; if (this.q.mirror) this.mirror = new THREE.WebGLRenderTarget(Math.round(W * this.q.mirror), Math.round(H * this.q.mirror), { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }); U.uRefl.value = this.mirror ? this.mirror.texture : null;
   }
   setTime(name, world) {
@@ -86,7 +93,7 @@ export class Stage {
     this.time = t; U.uSunDir.value.copy(t.lamp || t.sun); this.scene.environmentIntensity = t.env;
     this.sun.color.setRGB(...t.light); this.sun.intensity = t.lightI; this.sun.position.copy(t.lamp || t.sun).multiplyScalar(100); this.sun.target.position.set(0, 0, 0); this.sun.updateMatrixWorld(); this.sun.target.updateMatrixWorld();
     U.uBounce.value.setRGB(...t.bounce); U.uSpecBlock.value.setRGB(...t.wall); U.uFog.value.set(t.fog[0], t.fog[1], t.fog[2], 0); U.uNight.value = t.night; U.uWet.value = t.wet; U.uRain.value = t.rain;
-    const f = this.post.fin.uniforms; f.a.value.set(t.exp, t.bloom, t.key, 0); f.g.value.set(t.vig, .028, t.sat, 0); f.gain.value.set(...t.gain); f.lift.value.set(...t.lift); f.w.value.set(0, t.contrast, 0, 0);
+    const f = this.post.fin.uniforms; f.a.value.set(t.exp, t.bloom, t.key, 0); f.g.value.set(t.vig, 0, t.sat, 0); f.gain.value.set(...t.gain); f.lift.value.set(...t.lift); f.w.value.set(0, t.contrast, 0, 0);
   }
   sunOnScreen() { const p = this.cam.position.clone().addScaledVector(U.uSunDir.value, 500).project(this.cam), f = new V3(); this.cam.getWorldDirection(f); const d = f.dot(U.uSunDir.value); return new V3(p.x * .5 + .5, p.y * .5 + .5, this.time.rays * Math.max(0, Math.min(1, (d - .25) * 2))); }
   draw(world, dt, fx = {}) {
@@ -107,10 +114,11 @@ export class Stage {
       U.uReflM.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(m.projectionMatrix).multiply(m.matrixWorldInverse);
       const on = U.uReflOn.value; U.uReflOn.value = 0; world.groundMeshes.forEach(g => g.visible = false); r.setRenderTarget(this.mirror); r.clear(); r.render(this.scene, m); world.groundMeshes.forEach(g => g.visible = true); U.uReflOn.value = 1;
     } else U.uReflOn.value = 0;
-    world.cull(cam, q);
+    world.cull(cam, q); this.post.aim(cam);
     r.setRenderTarget(this.post.main); r.clear(); r.render(this.scene, cam);
-    const f = this.post.fin.uniforms; f.blurK.value = (fx.blur ?? .55) * Math.min(1, (1 / 60) / Math.max(dt, 1 / 240)); f.a.value.w = fx.aberr ?? .006; f.g.value.w = fx.rush ?? 0; f.w.value.x = this.time.rain * (fx.lens ?? 1);
-    this.post.run(cam, this.sunOnScreen(), dt, null);
+    let own = null; if (this.me) { const m = this.me.matrixWorld; if (!this.meWas || this.post.first) this.meWas = m.clone(); own = this.meWas.clone().multiply(m.clone().invert()); this.meWas.copy(m); }
+    const f = this.post.fin.uniforms; f.blurK.value = (fx.blur ?? .4) * Math.min(1, (1 / 60) / Math.max(dt, 1 / 240)); f.a.value.w = fx.aberr ?? 0; f.g.value.w = fx.rush ?? 0; f.w.value.x = this.time.rain * (fx.lens ?? 1);
+    this.post.run(cam, this.sunOnScreen(), dt, null, own, this.cars || []);
     if (this.over.children.some(o => o.visible)) { r.autoClear = false; r.setRenderTarget(null); r.render(this.over, cam); r.autoClear = true; }      // rain, after the motion blur
   }
 }

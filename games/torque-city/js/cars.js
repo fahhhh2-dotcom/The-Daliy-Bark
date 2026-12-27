@@ -1,8 +1,8 @@
 // Car models: turns the Blender files into fast geometry, the player's detailed car, and batched traffic.
 import * as THREE from 'three';
-import { U, LAYER, lit } from './gfx.js';
-import { paint, trim, carGlass } from './materials.js';
-import { gather, mergeParts, DEPTH } from './world.js';
+import { U, LAYER, lit } from './gfx.js?v=1798385097';
+import { paint, trim, carGlass } from './materials.js?v=1798385097';
+import { gather, mergeParts, DEPTH } from './world.js?v=1798385097';
 
 export const SPECS = {
   gt: { name: 'Vesper GT', kind: 'Grand tourer', blurb: 'Balanced and quick. Easy to place in a corner.', top: 80, power: 21.5, grip: 1.86, drift: .95, brake: 12.5, mass: 1500, color: '#a30f14', engine: { cyl: 8, idle: 850, red: 7400, tone: .9, rough: .35 }, bars: [.78, .80, .82, .72] },
@@ -143,7 +143,7 @@ export function blobMesh(n) {
 
 /** Everything else on wheels, drawn in batches. */
 export class Fleet {
-  constructor(stage, info, max = 220) { this.st = stage; this.info = info; this.max = max; this.t = {}; this.mp = paint(); this.mp.userData.u.uFlake.value = 0; this.mp.color.set(0xffffff); this.mt = trim({ inst: true }); this.mg = carGlass(); this.blob = blobMesh(max + 20); stage.scene.add(this.blob); this.beams = beamMesh(80); stage.scene.add(this.beams); this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(); this.v = new THREE.Vector3(); this.one = new THREE.Vector3(1, 1, 1); this.w = new THREE.Matrix4(); }
+  constructor(stage, info, max = 220) { this.st = stage; this.info = info; this.max = max; this.t = {}; this.was = new WeakMap(); this.mp = paint(); this.mp.userData.u.uFlake.value = 0; this.mp.color.set(0xffffff); this.mt = trim({ inst: true }); this.mg = carGlass(); this.blob = blobMesh(max + 20); stage.scene.add(this.blob); this.beams = beamMesh(80); stage.scene.add(this.beams); this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(); this.v = new THREE.Vector3(); this.one = new THREE.Vector3(1, 1, 1); this.w = new THREE.Matrix4(); }
   async type(L, name) {
     const g = await loadCar(L, name), n = this.max, st = this.st, hero = !!g.wheelLow;
     const mk = (geos, layer, scene, depth) => {
@@ -154,12 +154,13 @@ export class Fleet {
     const wn = (geo, k, layer, scene, depth) => { const im = new THREE.InstancedBufferAttribute(new Float32Array(n * 4 * 16), 16), il = new THREE.InstancedBufferAttribute(new Float32Array(n * 4 * 4), 4); im.setUsage(THREE.DynamicDrawUsage); const gg = new THREE.BufferGeometry(); for (const a in geo.attributes) gg.setAttribute(a, geo.attributes[a]); gg.setIndex(geo.index); gg.setAttribute('aLamp', il); const m = new THREE.InstancedMesh(gg, depth ? DEPTH.solid : this.mt, 1); m.instanceMatrix = im; m.frustumCulled = false; m.count = 0; m.layers.set(layer); scene.add(m); return { im, il, ms: [m], n: 0 }; };
     this.t[name] = { hero, I: this.info[name], near: mk(hero ? g.low : g.body, LAYER.MAIN, st.scene), far: hero ? null : mk(g.low, LAYER.MAIN, st.scene), lite: mk(g.low, LAYER.LITE, st.scene), sh: mk(g.low, 0, st.shadows.near, true), wh: wn((g.wheelLow || g.wheel).trim, 4, LAYER.MAIN, st.scene), whs: hero ? wn(g.wheelLow.trim, 4, 0, st.shadows.near, true) : null };
   }
-  begin() { for (const k in this.t) { const t = this.t[k]; for (const s of [t.near, t.far, t.lite, t.sh, t.wh, t.whs]) if (s) s.n = 0; } this.nb = 0; this.nl = 0; }
+  begin() { this.tick = (this.tick || 0) + 1; this.mv = []; for (const k in this.t) { const t = this.t[k]; for (const s of [t.near, t.far, t.lite, t.sh, t.wh, t.whs]) if (s) s.n = 0; } this.nb = 0; this.nl = 0; }
   put(s, col, lamp) { if (s.n >= this.max) return; this.m.toArray(s.im.array, s.n * 16); s.ic.array.set(col, s.n * 3); s.il.array.set(lamp, s.n * 4); s.n++; }
   /** c: { type, x, y, z, yaw, pitch, roll, col[3], lamp[4], spin, steer } ; d2 = squared distance to camera, vis = in view */
   add(c, d2, vis, lod) {
     const t = this.t[c.type]; if (!t) return; this.e.set(c.pitch || 0, c.yaw, c.roll || 0, 'YXZ'); this.q.setFromEuler(this.e); this.m.compose(this.v.set(c.x, c.y || 0, c.z), this.q, this.one); const near = t.hero || d2 < (34 * lod) ** 2;
     if (vis) {
+      if (!c.parked) { const k = c.key || c, w = this.was.get(k); if (w && w.n === this.tick - 1) { if (d2 < 160 * 160 && Math.hypot(w.x - c.x, w.z - c.z) + Math.abs(w.yaw - c.yaw) * 2 > .002) this.mv.push({ d2, x: c.x, z: c.z, y: c.y || 0, yaw: c.yaw, px: w.x, pz: w.z, py: w.y, pyaw: w.yaw, r: t.I.max[0] - t.I.min[0] > 7 ? 6.2 : 3.1 }); w.x = c.x; w.z = c.z; w.y = c.y || 0; w.yaw = c.yaw; w.n = this.tick; } else this.was.set(k, { x: c.x, z: c.z, y: c.y || 0, yaw: c.yaw, n: this.tick }); }
       this.put(near ? t.near : t.far, c.col, c.lamp);
       if (near) for (let i = 0; i < 4; i++) { const f = i < 2, s = i % 2 ? -1 : 1, I = t.I; if (t.wh.n >= this.max * 4) break; this.e.set((c.spin || 0) * s, 0, 0); this.q.setFromEuler(this.e); this.w.makeRotationFromQuaternion(this.q); if (s < 0) this.w.premultiply(RY); if (f && c.steer) this.w.premultiply(TMP.makeRotationY(c.steer)); this.w.setPosition(s * (f ? I.track_f : I.track_r), I.rw, f ? I.xf : I.xr); this.w.premultiply(this.m); this.w.toArray(t.wh.im.array, t.wh.n * 16); t.wh.n++; if (t.whs) { this.w.toArray(t.whs.im.array, t.whs.n * 16); t.whs.n++; } }
       if (this.nb < this.blob.instanceMatrix.count) { const I = t.I; this.w.copy(this.m).multiply(TMP.makeScale((I.max[1] - I.min[1]) + .3, 1, (I.max[0] - I.min[0]) + .4)); this.w.elements[13] += .02; this.blob.setMatrixAt(this.nb++, this.w); }
@@ -169,6 +170,7 @@ export class Fleet {
   }
   end() {
     for (const k in this.t) { const t = this.t[k]; for (const s of [t.near, t.far, t.lite, t.sh, t.wh, t.whs]) if (s) { for (const m of s.ms) { m.count = s.n; m.visible = s.n > 0; } if (s.n) for (const [a, z] of [[s.im, 16], [s.ic, 3], [s.il, 4]]) if (a) { a.clearUpdateRanges(); a.addUpdateRange(0, s.n * z); a.needsUpdate = true; } } }
+    this.st.cars = this.mv.sort((a, b) => a.d2 - b.d2).slice(0, 16);
     this.blob.count = this.nb; this.blob.instanceMatrix.needsUpdate = true; this.beams.count = this.nl; this.beams.visible = this.nl > 0; this.beams.instanceMatrix.needsUpdate = true;
   }
 }
