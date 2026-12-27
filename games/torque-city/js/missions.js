@@ -1,13 +1,13 @@
 // Story missions, jobs around the city, the police, hidden coins, speed cameras and daily challenges.
 import * as THREE from 'three';
-import { U, LAYER, lit } from './gfx.js?v=1798388092';
-import { S, trim } from './materials.js?v=1798388092';
-import { gather, mergeParts, DEPTH } from './world.js?v=1798388092';
-import { person } from './cars.js?v=1798388092';
-import { Vehicle, clamp, lerp, sm, wrap } from './vehicle.js?v=1798388092';
-import { Racer, Path } from './traffic.js?v=1798388092';
-import { save, store, $, clock } from './ui.js?v=1798388092';
-import { cash, earn } from './rivals.js?v=1798388092';
+import { U, LAYER, lit } from './gfx.js?v=1798389959';
+import { S, trim } from './materials.js?v=1798389959';
+import { gather, mergeParts, DEPTH } from './world.js?v=1798389959';
+import { person } from './cars.js?v=1798389959';
+import { Vehicle, clamp, lerp, sm, wrap } from './vehicle.js?v=1798389959';
+import { Racer, Path } from './traffic.js?v=1798389959';
+import { save, store, $, clock } from './ui.js?v=1798389959';
+import { cash, earn } from './rivals.js?v=1798389959';
 const { sin, cos, abs, min, max, hypot, atan2, PI, round, ceil, random } = Math, V3 = THREE.Vector3, MPH = 2.23694;
 
 // ---------------------------------------------------------------- people and places
@@ -202,10 +202,10 @@ stranger(pose = 'N_hail') { const i = random() * 8 | 0, c = [[.40, .05, .05], [.
   chase(dt) {
     const g = this.g, P = g.P; if ((this.wait -= dt) > 0) return 'on'; while (this.cops.length < this.heat) { const c = new Cop(g, this.cops.length); if (!this.spawn(c)) break; this.cops.push(c); g.racers.push(c); if (this.cops.length === 1) this.say(['All units, we have a street racer. Do not let that car get away.', 'We see the car! In pursuit!', 'That is the car. Stay on it!'][random() * 3 | 0], 'cop'); }
     let near = 1e9, seen = false; for (const c of this.cops) { const d = hypot(c.v.x - P.x, c.v.z - P.z); if (c.hp <= 0) { c.lost += dt; if (c.lost > 9 && d > 60) { c.lost = 0; this.spawn(c); } continue; } if (d > 240) this.spawn(c); near = min(near, d); if (d < 38 || (c.sees && d < 125)) seen = true; }
-    this.near = near; this.lost = seen ? max(0, this.lost - dt * 2.5) : this.lost + dt; this.bust = near < 9.5 && P.speed < 2.6 ? this.bust + dt : max(0, this.bust - dt * 1.5); if (this.bust > .4) g.dash.msg('Get moving!', .3); if (this.bust > 3.2) return 'busted'; return this.lost > 8 ? 'lost' : 'on';
+    this.near = near; this.lost = seen ? max(0, this.lost - dt * 2.5) : this.lost + dt; this.bust = g.bang ? 0 : near < 9.5 && P.speed < 2.6 ? this.bust + dt : max(0, this.bust - dt * 1.5); if (this.bust > .4) g.dash.msg('Get moving!', .3); if (this.bust > 3.2) return 'busted'; return this.lost > 8 ? 'lost' : 'on';
   }
   lights() {
-    const t = U.uTime.value, n = lerp(.10, .42, U.uNight.value); let v = 0; this.glow.forEach((p, i) => { const c = this.cops[i], on = c && c.hp > 0; p.forEach((q, k) => { q.visible = !!on; if (!on) return; const s = cos(c.v.yaw), z = -sin(c.v.yaw), o = k ? -1.6 : 1.6; q.position.set(c.v.x + s * o, c.v.y + .06, c.v.z + z * o); const f = ((t * 2.2 + k * .5) % 1) < .5 && (t * 9 % 1) > .35 ? 1 : 0; q.material.uniforms.k.value = f * n; }); if (on) v = max(v, clamp(1.15 - hypot(c.v.x - this.g.P.x, c.v.z - this.g.P.z) / 170, 0, 1)); }); this.g.sound.siren(v * v * .16);
+    const t = U.uTime.value, n = lerp(.10, .42, U.uNight.value); let v = 0, near = 0, rate = 1; this.glow.forEach((p, i) => { const c = this.cops[i], on = c && c.hp > 0; p.forEach((q, k) => { q.visible = !!on; if (!on) return; const s = cos(c.v.yaw), z = -sin(c.v.yaw), o = k ? -1.6 : 1.6; q.position.set(c.v.x + s * o, c.v.y + .06, c.v.z + z * o); const f = ((t * 2.2 + k * .5) % 1) < .5 && (t * 9 % 1) > .35 ? 1 : 0; q.material.uniforms.k.value = f * n; }); if (on) { const P = this.g.P, dx = c.v.x - P.x, dz = c.v.z - P.z, d = hypot(dx, dz), k = clamp(1.15 - d / 170, 0, 1); if (k > v) { v = k; near = d < 45 ? 1 : 0; rate = 340 / (340 + clamp(((c.v.vx - P.vx) * dx + (c.v.vz - P.vz) * dz) / (d + .1), -60, 60)); } } }); this.g.sound.siren(v * v, near, rate);
   }
   // ---------------------------------------------------------------- things that happened, counted for missions and challenges
   day() { const k = new Date().toDateString(); if (!save.day || save.day.k !== k) { let h = 7; for (const c of k) h = (h * 31 + c.charCodeAt(0)) >>> 0; const p = []; while (p.length < 3) { h = (h * 1103515245 + 12345) >>> 0; const i = (h >>> 8) % DAILY.length; if (!p.includes(i)) p.push(i); } save.day = { k, p, n: {} }; store(); } return save.day; }

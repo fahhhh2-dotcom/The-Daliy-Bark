@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#0d0e10">
 <link rel="icon" href="../icon-192.png"><link rel="apple-touch-icon" href="../icon-180.png">
 <meta property="og:title" content="Torque City"><meta property="og:description" content="Race, drift and explore a realistic 3D city: story missions, police chases, rivals, and free drive with friends."><meta property="og:type" content="website"><meta property="og:image" content="https://thedailybark.dog/games/torque-city/cover.jpg"><meta name="twitter:card" content="summary_large_image">
-<script>window.ARCADE_NO_BACK = true; window.TQV = "d6051fe1"; window.TQB = "1798388092";</script>
+<script>window.ARCADE_NO_BACK = true; window.TQV = "a8993275"; window.TQB = "1798389959";</script>
 <script src="../account.js"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -319,6 +319,8 @@ body[data-screen=drive] #hud{display:block}
 #talk{position:absolute;left:50%;bottom:calc(112px + var(--sb));transform:translateX(-50%);width:min(620px,calc(100vw - 32px));display:grid;grid-template-columns:54px 1fr;gap:14px;align-items:center;background:rgba(13,14,16,.86);padding:12px 18px 14px 12px;text-shadow:none;pointer-events:auto;cursor:pointer}#t-face{width:54px;height:54px;border-radius:50%;display:grid;place-items:center;font:800 30px/1 "Barlow Condensed","Arial Narrow",sans-serif;color:#fff}#talk b{color:#ffc62e;font-size:19px}#talk p{font-size:23px;font-weight:600;line-height:1.2}
 #bars::before,#bars::after{content:"";position:absolute;left:0;right:0;height:0;background:#000;transition:height .35s}#bars::before{top:0}#bars::after{bottom:0}body.film #bars::before,body.film #bars::after{height:11vh}body.film #talk{bottom:calc(13vh + var(--sb));background:rgba(13,14,16,.6)}
 body.film #left,body.film #top,body.film #pts,body.film #msg,body.film #ask,body.film #dash,body.film #map,body.film #btns,body.film #clock,body.film #touch,body.film #tags,body.film #way{display:none!important}
+#fade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .16s}body.crash #bars::before,body.crash #bars::after{height:9vh}body.crash #top,body.crash #left,body.crash #dash,body.crash #map,body.crash #btns,body.crash #clock,body.crash #touch,body.crash #ask,body.crash #way{display:none!important}
+body.crash #pts{top:calc(9vh + 14px)}
 #flash{position:absolute;inset:0;background:#fff;opacity:0}#flash.on{animation:fl .5s ease-out}@keyframes fl{0%{opacity:.85}100%{opacity:0}}
 #job[hidden],#way[hidden],#talk[hidden],#j-bar[hidden]{display:none}
 #party[hidden],#party [hidden]{display:none}#pt-room{display:flex;gap:10px;align-items:center;background:rgba(13,14,16,.72);padding:6px 6px 6px 12px;pointer-events:auto;text-shadow:none}#pt-room b{font:italic 800 26px/1 "Barlow Condensed","Arial Narrow",sans-serif;letter-spacing:.05em;color:#ffc62e}
@@ -355,7 +357,7 @@ body.touch #clock{left:calc(14px + var(--sl));width:112px;bottom:auto;top:calc(1
 </style>
 <div id="hud">
   <div id="tags"></div><div id="top"></div><div id="pts"></div><div id="msg" role="status"></div><div id="fps" hidden></div>
-  <div id="left"><div id="party" hidden><div id="pt-room"><span>Room</span><b id="pt-code"></b><button id="pt-copy">Copy invite link</button></div><div id="pt-list"></div></div><div id="job" hidden><b id="j-name"></b><p id="j-do"></p><div id="j-bar" hidden><i></i></div><span id="j-n"></span></div></div><div id="way" hidden><i></i><span id="way-t"></span></div><div id="talk" hidden><i id="t-face"></i><div><b id="t-who"></b><p id="t-line"></p></div></div><div id="bars"></div><div id="flash"></div><div id="clock" hidden></div><canvas id="map" width="392" height="392" aria-label="Map"></canvas>
+  <div id="left"><div id="party" hidden><div id="pt-room"><span>Room</span><b id="pt-code"></b><button id="pt-copy">Copy invite link</button></div><div id="pt-list"></div></div><div id="job" hidden><b id="j-name"></b><p id="j-do"></p><div id="j-bar" hidden><i></i></div><span id="j-n"></span></div></div><div id="way" hidden><i></i><span id="way-t"></span></div><div id="talk" hidden><i id="t-face"></i><div><b id="t-who"></b><p id="t-line"></p></div></div><div id="bars"></div><div id="flash"></div><div id="fade"></div><div id="clock" hidden></div><canvas id="map" width="392" height="392" aria-label="Map"></canvas>
   <div id="dash"><svg viewBox="0 0 250 214" aria-hidden="true"><path id="rbg" d="M14 176A116 116 0 0 1 226 100" fill="none" stroke="rgba(10,10,12,.55)" stroke-width="12"/><path id="rev" d="M14 176A116 116 0 0 1 226 100" fill="none" stroke="#f4f3ef" stroke-width="12"/></svg><div id="spd">0</div><div id="gear">1</div><div id="unit">mph</div><div id="nos"><i></i><span>Nitro</span></div></div>
   <div id="ask" hidden><div><b id="ask-t"></b><span id="ask-s"></span></div><button id="ask-go"><kbd id="ask-k">E</kbd><span id="ask-l">Race</span></button></div>
   <div id="btns"><button id="b-full" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button><button id="b-cam" aria-label="Change camera"><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg></button><button id="b-pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 4v16M16 4v16"/></svg></button></div>
@@ -363,6 +365,6 @@ body.touch #clock{left:calc(14px + var(--sl));width:112px;bottom:auto;top:calc(1
 </div>
 
 <script type="importmap">{"imports":{"three":"./js/lib/three.module.min.js","three/addons/":"./js/lib/"}}</script>
-<script type="module" src="js/main.js?v=1798388092"></script>
+<script type="module" src="js/main.js?v=1798389959"></script>
 </body>
 </html>

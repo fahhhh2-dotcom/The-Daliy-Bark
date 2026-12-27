@@ -1,6 +1,6 @@
 // Rooms by code, for when the game runs on an ordinary website. Browsers talk straight to each other (WebRTC, through PeerJS);
 // it hands the game a live list of who is here and what they are doing.
-import { relay } from './relay.js?v=1798388092';
+import { relay } from './relay.js?v=1798389959';
 const ICE = { iceServers: [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }], sdpSemantics: 'unified-plan' };
 const PRE = 'torque-city-v1-', ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', MAX = 8;
 export const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), (n) => ABC[n % ABC.length]).join('');

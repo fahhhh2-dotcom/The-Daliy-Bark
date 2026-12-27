@@ -1,6 +1,6 @@
 // Every surface in the game. Standard physically based shading from three.js, extended with our own GLSL.
 import * as THREE from 'three';
-import { U, lit, inject } from './gfx.js?v=1798388092';
+import { U, lit, inject } from './gfx.js?v=1798389959';
 
 export const S = {};             // finished materials by name
 export const M = { uWC: { value: null }, uWN: { value: null }, uGC: { value: null }, uGN: { value: null }, uRoad: { value: null }, uRooms: { value: null }, uTile: { value: [] }, uTileG: { value: [] }, uCube: { value: null }, uCubeOn: { value: 0 }, uLeafA: { value: null } };
@@ -337,13 +337,15 @@ export function trim(opts = {}) {
 }
 export function carGlass(opts = {}) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .02, metalness: 0, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
+  m.userData.u = { uBust: { value: 0 } };      // 1: the side windows are gone and the windscreen is thin
   return lit(m, 'cglass' + (opts.cube ? 1 : 0), (s) => {
-    Object.assign(s.uniforms, { uCube: M.uCube, uCubeOn: M.uCubeOn });
+    Object.assign(s.uniforms, m.userData.u, { uCube: M.uCube, uCubeOn: M.uCubeOn });
     s.vertexShader = inject(s.vertexShader, VHEAD, 'attribute vec4 aGl; varying vec4 vGl; varying vec3 vOP; varying vec3 vON;' + HURTV); s.vertexShader = inject(s.vertexShader, VBEGIN, 'vGl = aGl; vOP = position; vON = normal; vHurt = aHurt.xy;');
     let f = s.fragmentShader;
-    f = inject(f, FHEAD, 'varying vec2 vHurt; varying vec4 vGl; varying vec3 vOP; varying vec3 vON; uniform float uCubeOn; uniform samplerCube uCube;');
+    f = inject(f, FHEAD, 'varying vec2 vHurt; varying vec4 vGl; varying vec3 vOP; varying vec3 vON; uniform float uCubeOn, uBust; uniform samplerCube uCube;');
     f = inject(f, '#include <fog_pars_fragment>', BEADS);
-    f = f.replace('#include <map_fragment>', `diffuseColor = vGl; if ( vHurt.y > .10 ) {
+    f = f.replace('#include <map_fragment>', `diffuseColor = vGl; if ( uBust > .5 && vGl.a > .5 && vGl.a < .61 ) { if ( abs( vON.x ) > .45 ) { vec2 q = vOP.zy * 8., ip = floor( q ), fp = fract( q ); float d1 = 9., k = 0.; for ( int j = - 1; j <= 1; j ++ ) for ( int i = - 1; i <= 1; i ++ ) { vec2 g = vec2( i, j ); vec4 h = hash42( ip + g + 7. ); vec2 r = g + h.xy - fp; float d = dot( r, r ); if ( d < d1 ) { d1 = d; k = h.z; } } if ( k < .93 ) discard; } else diffuseColor.a *= .6; }
+      if ( vHurt.y > .10 ) {
       vec3 an = abs( vON ); vec2 q = ( an.x > max( an.y, an.z ) ? vOP.zy : an.z > an.y ? vOP.xy : vOP.xz ) * 8.5, ip = floor( q ), fp = fract( q ); float d1 = 9., d2 = 9.;
       for ( int j = - 1; j <= 1; j ++ ) for ( int i = - 1; i <= 1; i ++ ) { vec2 g = vec2( i, j ); vec4 h = hash42( ip + g + 31. ); vec2 r = g + h.xy - fp; float d = dot( r, r ); if ( d < d1 ) { d2 = d1; d1 = d; } else if ( d < d2 ) d2 = d; }
       float e = sqrt( d2 ) - sqrt( d1 ), w = fwidth( q.x ) + fwidth( q.y ), c = smoothstep( .10, .45, vHurt.y ), ln = smoothstep( .030 + w * .6, 0., e ) * c;

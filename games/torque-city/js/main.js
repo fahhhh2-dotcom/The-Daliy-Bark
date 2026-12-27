@@ -1,23 +1,24 @@
 // Torque City: boot, game loop, cameras, modes and menus.
 import * as THREE from 'three';
-import { U, LAYER, lit } from './gfx.js?v=1798388092';
-import { Stage, TIMES, QUALITY, guess } from './stage.js?v=1798388092';
-import { S } from './materials.js?v=1798388092';
-import { World, Loader, gather, mergeParts } from './world.js?v=1798388092';
-import { SPECS, HeroCar, Fleet, loadCar } from './cars.js?v=1798388092';
-import { Vehicle, carVsCar, clamp, lerp, sm, wrap } from './vehicle.js?v=1798388092';
-import { Roads, Traffic, Racer, Path } from './traffic.js?v=1798388092';
-import { FX } from './fx.js?v=1798388092';
-import { Net, cleanName } from './net.js?v=1798388092';
-import { cleanCode } from './link.js?v=1798388092';
-import { Rivals, LOOPS, PARTS, cash, earn, fitted, price, buy, tuned } from './rivals.js?v=1798388092';
-import { Sound } from './audio.js?v=1798388092';
-import { Damage } from './damage.js?v=1798388092';
-import { Jobs, STORY } from './missions.js?v=1798388092';
-import { $, save, store, seg, Input, KEYS, PADKEYS, Dash, MiniMap, clock, nth, fullscreen } from './ui.js?v=1798388092';
+import { U, LAYER, lit } from './gfx.js?v=1798389959';
+import { Stage, TIMES, QUALITY, guess } from './stage.js?v=1798389959';
+import { S } from './materials.js?v=1798389959';
+import { World, Loader, gather, mergeParts } from './world.js?v=1798389959';
+import { SPECS, HeroCar, Fleet, loadCar } from './cars.js?v=1798389959';
+import { Vehicle, carVsCar, clamp, lerp, sm, wrap } from './vehicle.js?v=1798389959';
+import { Roads, Traffic, Racer, Path } from './traffic.js?v=1798389959';
+import { FX } from './fx.js?v=1798389959';
+import { Net, cleanName } from './net.js?v=1798389959';
+import { cleanCode } from './link.js?v=1798389959';
+import { Rivals, LOOPS, PARTS, cash, earn, fitted, price, buy, tuned } from './rivals.js?v=1798389959';
+import { Sound } from './audio.js?v=1798389959';
+import { Damage } from './damage.js?v=1798389959';
+import { Airbags } from './airbag.js?v=1798389959';
+import { Jobs, STORY } from './missions.js?v=1798389959';
+import { $, save, store, seg, Input, KEYS, PADKEYS, Dash, MiniMap, clock, nth, fullscreen } from './ui.js?v=1798389959';
 
 const V3 = THREE.Vector3, { sin, cos, abs, min, max, hypot, atan2, PI } = Math, body = document.body;
-const TOTAL = 21230000;       // bytes of models and textures, for an honest loading bar
+const TOTAL = 21450000;       // bytes of models and textures, for an honest loading bar
 const COLORS = ['#a30f14', '#d9560b', '#e0a800', '#1d6b3a', '#0e6f78', '#123a86', '#4a1f78', '#c7c9cb', '#f0f0ec', '#5c6064', '#0c0d0f', '#5a2a16'];
 const FIN = [['metallic', 'Metallic'], ['gloss', 'Gloss'], ['pearl', 'Pearl'], ['matte', 'Matte']], STR = [['', 'No stripes'], ['#f2f2ee', 'White'], ['#0b0b0c', 'Black'], ['#b3121a', 'Red']];
 const ROUTES = {
@@ -45,7 +46,7 @@ class Game {
     const L = this.L = new Loader('assets/', (p) => { $('bar').style.width = (p * 96).toFixed(1) + '%'; }); L.total = TOTAL;
     try {
       const w = this.w = new World(st.scene, st.shadows, L); const info = await L.json('cars.json'); this.info = info; if (!SPECS[save.car]) save.car = 'gt';
-      this.fleet = new Fleet(st, info); await Promise.all([w.load(st.q), loadCar(L, save.car), ...['sedan', 'hatch', 'suv', 'van', 'bus'].map(n => this.fleet.type(L, n)), L.glb('models/extras.json').then(r => { this.xr = r; }), L.glb('models/people.json').then(r => { this.people = r; }), L.glb('models/folk.json').then(r => { this.folk = r; }), L.glb('models/items.json').then(r => { this.items = r; })]);
+      this.fleet = new Fleet(st, info); await Promise.all([w.load(st.q), loadCar(L, save.car), ...['sedan', 'hatch', 'suv', 'van', 'bus'].map(n => this.fleet.type(L, n)), L.glb('models/extras.json').then(r => { this.xr = r; }), L.glb('models/people.json').then(r => { this.people = r; }), L.glb('models/folk.json').then(r => { this.folk = r; }), L.glb('models/items.json').then(r => { this.items = r; }), L.json('models/airbag.json').then(r => { this.bags = new Airbags(r); })]);
       if (window.owlState === 'play') await window.owlShow;      // the heavy part waits for the studio clip, so that it runs smoothly
       $('loadmsg').textContent = 'Lighting the streets'; await new Promise(r => setTimeout(r, 30));
       this.hero = new HeroCar(st, info); this.P = new Vehicle(SPECS[save.car], info[save.car]); await this.setCar(save.car); this.roads = new Roads(w.city); this.tr = new Traffic(this.roads, w); this.tr.want = st.q.traffic; this.tr.initParked(w.city.parked, st.q.parked); this.fx = new FX(st, w, st.qName); this.fx.onThud = (x, z, v) => { if ((x - this.P.x) ** 2 + (z - this.P.z) ** 2 < 2500) this.sound.thud(v); };
@@ -148,7 +149,7 @@ class Game {
   quality(n, scale = 1) { const st = this.st, z = st.qName; st.scaleAuto = scale; if (n === z) { this.resize(); return; } const t = st.q.tex; st.setQuality(n); st.q.tex = t; this.tr.want = st.q.traffic; this.resize(); st.setTime(save.time, this.w); }
 
   // ---------------------------------------------------------------- modes
-  begin(mode, meet = null) { if (this.jobs && mode !== 'job') this.jobs.stop(); $('p-quit').hidden = mode !== 'job'; if (this.net && this.net.meet && !meet && (mode !== 'free' || this.net.meet.run)) this.net.drop(); this.meet = meet; this.myTime = 0; this.mode = mode; this.getUp(); if (mode !== 'free') this.fixCar(); this.ask(null); this.duel = null; if (this.rivals) for (const r of this.rivals.list) if (r.away) this.rivals.out(r, false); this.over = false; this.paused = false; this.pts = 0; this.drift = 0; this.driftT = 0; this.nitro = mode === 'free' ? 1 : .6; this.stats = { drift: 0 }; this.time0 = 0; this.combo = 1; this.camSnap = true; this.auto2 = null; for (const g of [...this.gate, this.gantry, this.arrow]) g.visible = false; this.racers = []; this.go = true; this.goal = null; this.route = null; this.screen('drive'); this.dash.top([]); this.st.post.first = true; }
+  begin(mode, meet = null) { if (this.jobs && mode !== 'job') this.jobs.stop(); $('p-quit').hidden = mode !== 'job'; if (this.net && this.net.meet && !meet && (mode !== 'free' || this.net.meet.run)) this.net.drop(); this.meet = meet; this.myTime = 0; this.mode = mode; this.getUp(); this.wake(false); if (mode !== 'free') this.fixCar(); this.ask(null); this.duel = null; if (this.rivals) for (const r of this.rivals.list) if (r.away) this.rivals.out(r, false); this.over = false; this.paused = false; this.pts = 0; this.drift = 0; this.driftT = 0; this.nitro = mode === 'free' ? 1 : .6; this.stats = { drift: 0 }; this.time0 = 0; this.combo = 1; this.camSnap = true; this.auto2 = null; for (const g of [...this.gate, this.gantry, this.arrow]) g.visible = false; this.racers = []; this.go = true; this.goal = null; this.route = null; this.screen('drive'); this.dash.top([]); this.st.post.first = true; }
   free() { const near = this.mode === 'menu' || this.mode === 'garage'; this.begin('free'); if (near || !this.P.x) this.place(); this.tr.on = true; this.tr.want = this.st.q.traffic; this.tr.fresh = !this.tr.cars.length; }
   place() { const o = this.net.driving.find(o => o.m === 1); if (o && this.beside(o)) return; for (let i = 0; i < 9; i++) { const z = SHOW.z + 8 * i; if (i < 8 && this.net.driving.some(o => hypot(o.car.b.x - SHOW.x, o.car.b.z - z) < 6)) continue; this.P.reset(SHOW.x, z, SHOW.yaw); return; } }
   race(k, duel = null, meet = null) {
@@ -226,7 +227,8 @@ class Game {
   dimLamps(brake) { const n = U.uNight.value > .3 ? 1 : 0, l = this.hero.lamps, P = this.P; l.set(n, n * .6, brake, P.gear === 0 && P.vf < -.4 ? 1 : 0); this.hero.pose(P2(P, this.w)); const f = this.info[save.car], s = sin(P.yaw), c = cos(P.yaw), z = f.max[0] - .1; U.uHeadP.value.set(P.x + s * z, P.y + (save.car === 'truck' ? 1.0 : .66), P.z + c * z, n * 26); U.uHeadD.value.set(s, -.035, c).normalize(); }
 
   updateDrive(dt) {
-    const P = this.P, w = this.w, st = this.st, fx = this.fx; let I = this.input.read(); I.help = save.help ? 1 : 0; I.quick = clamp(+save.quick || 1, .5, 1.6); if (this.down) I = { ...I, steer: 0, gas: 0, brake: 0, hand: false, boost: false }; this.jam = this.go && !this.over && (I.gas || I.brake) && this.P.speed < 1 && !this.P.air ? (this.jam || 0) + dt : 0; this.horning = !!I.horn && this.scr === 'drive'; this.sound.horn(this.horning); const mates = this.net.driving, city = this.net.cityCars(dt); this.city = city; if (mates.length && (this.mode === 'free' || this.mode === 'job')) this.tr.want = max(8, Math.round(this.st.q.traffic / (1 + mates.length))); this.time0 += this.go ? dt : 0; const env = { wet: U.uWet.value > .3 ? U.uWet.value : 0 };
+    this.vWas = this.P.speed; if (this.bang) dt = this.crashing(dt);
+    const P = this.P, w = this.w, st = this.st, fx = this.fx; let I = this.input.read(); I.help = save.help ? 1 : 0; I.quick = clamp(+save.quick || 1, .5, 1.6); if (this.down) I = { ...I, steer: 0, gas: 0, brake: 0, hand: false, boost: false }; if (this.bang) I = { ...I, steer: 0, gas: 0, brake: .25, hand: false, boost: false, look: 0, back: false }; this.jam = this.go && !this.over && (I.gas || I.brake) && this.P.speed < 1 && !this.P.air ? (this.jam || 0) + dt : 0; this.horning = !!I.horn && this.scr === 'drive'; this.sound.horn(this.horning); const mates = this.net.driving, city = this.net.cityCars(dt); this.city = city; if (mates.length && (this.mode === 'free' || this.mode === 'job')) this.tr.want = max(8, Math.round(this.st.q.traffic / (1 + mates.length))); this.time0 += this.go ? dt : 0; const env = { wet: U.uWet.value > .3 ? U.uWet.value : 0 };
     if (!this.go) { this.count -= dt; const n = Math.ceil(this.count - .6); if (n !== this.lastC && n <= 3) { this.lastC = n; if (n > 0) { this.dash.msg(String(n), .8, true); this.sound.beep(false); } else { this.dash.msg('GO', .7, true); this.sound.beep(true); this.go = true; } } I = { ...I, steer: 0, brake: 0, hand: true, boost: false, gas: 0 }; P.vx = P.vz = P.r = 0; if (!this.go) P.rpm = lerp(P.rpm, P.s.engine.idle + (this.input.read().gas ? .55 : 0) * (P.s.engine.red - P.s.engine.idle), min(1, dt * 6)); }
     if (this.over) { if (this.mode === 'race') { I = this.pilot.think(dt, this.route, true, null, [], true); I.power = .6; I.gas *= P.speed > 22 ? 0 : 1; } else I = { steer: 0, gas: 0, brake: P.vf > 1 ? .45 : 0, hand: P.speed < 1.5, boost: false }; }
     if (this.jobs.hold) I = { ...I, steer: 0, gas: 0, brake: P.vf > .5 ? 1 : 0, hand: true, boost: false };
@@ -244,9 +246,9 @@ class Game {
     this.tyres(P, 'p', dt); R.forEach((r, i) => { if ((r.v.x - P.x) ** 2 + (r.v.z - P.z) ** 2 < 6e3) this.tyres(r.v, 'r' + i, dt, .5); });
     // ---- style points
     const b = abs(P.beta); if (b > .19 && b < 1.9 && P.speed > 8.5 && !P.air && !this.over) { this.drift += P.speed * min(b, .9) * dt * 24; this.driftT = .65; this.nitro = min(1, this.nitro + dt * .085); if (this.drift > 60) this.dash.points('Drift ' + Math.round(this.drift).toLocaleString('en-US'), '', .4); } else if (this.driftT > 0 && (this.driftT -= dt) <= 0) this.endDrift(false);
-    this[this.mode + 'Tick'](dt); this.jobs.update(dt); this.camera(dt, I); this.jobs.guide(dt, st.cam); st.focus.set(P.x, P.y, P.z); this.drawCars(P, dt); this.dimLamps(P.brk > .1 && P.vf > .5 || (!this.go) ? 1 : 0); this.putFlames(); this.dmg.smoke(fx, P, dt); if (P.boost && Math.random() < .5) for (const e of EXH[save.car]) this.puff(e); fx.update(dt, this.cv.set(P.vx, 0, P.vz));
+    this[this.mode + 'Tick'](dt); this.jobs.update(dt); this.camera(dt, I); this.jobs.guide(dt, st.cam); st.focus.set(P.x, P.y, P.z); this.drawCars(P, dt); this.dimLamps(this.bang ? +(this.bang.t * 2.2 % 1 < .5) : P.brk > .1 && P.vf > .5 || (!this.go) ? 1 : 0); this.putFlames(); this.dmg.smoke(fx, P, dt); if (P.boost && Math.random() < .5) for (const e of EXH[save.car]) this.puff(e); fx.update(dt, this.cv.set(P.vx, 0, P.vz));
     this.dash.frame(P, this.nitro, save.units, dt); const cars = [...R.map(r => ({ x: r.v.x, z: r.v.z, c: '#ffb300' })), ...this.aiGhosts().map(a => ({ x: a.b.x, z: a.b.z, c: '#ffb300' })), ...mates.map(o => ({ x: o.car.b.x, z: o.car.b.z, c: '#' + (/^[0-9a-f]{6}$/i.test(o.hex) ? o.hex : 'ffffff'), r: 10 }))]; this.map.draw(P, { path: this.mode === 'race' ? this.route.p : this.mode === 'rush' ? this.guide.p : this.jobs.path && this.mode === 'job' ? this.jobs.path.p : null, goal: this.mode === 'job' ? this.jobs.goal && [this.jobs.goal.cx, this.jobs.goal.cz] : this.goal, icons: this.jobs.icons(), cars: [...cars, ...(this.mode === 'free' || this.mode === 'job' ? this.tr.cars.filter(c => abs(c.x - P.x) < 130 && abs(c.z - P.z) < 130).map(c => ({ x: c.x, z: c.z, c: c.taxi ? '#ffd23f' : '#ffffff', r: 4 })) : [])], ramps: this.mode === 'free' || (this.mode === 'job' && this.jobs.m && this.jobs.m.s && this.jobs.m.s.do === 'jump') ? w.ramps : null, cash: this.mode === 'free' ? this.rivals.dots() : null, mates: mates.map(o => ({ x: o.car.b.x, z: o.car.b.z, c: '#' + (/^[0-9a-f]{6}$/i.test(o.hex) ? o.hex : 'ffffff') })) });
-    const sl = P.air ? 0 : clamp((max(abs(P.slipR), abs(P.beta)) - .10) * 4.2, 0, 1) * sm(3, 9, P.speed) + (P.wheelspin > .3 ? .45 : 0) + (P.hand > .5 && P.speed > 5 ? .35 : 0) + (P.brk > .95 && P.speed > 9 ? .3 : 0); if ((this.rt = (this.rt || 0) - dt) <= 0 && this.input.g) { this.rt = .1; const q = P.air ? 0 : sl * .34 + (P.boost ? .30 : 0) + (P.surf === 2 && P.speed > 6 ? .22 : 0); if (q > .05) this.input.shake(q * .35, q, 130); } this.sound.frame({ rpm: P.rpm, load: P.thr, speed: P.speed, slip: sl, rain: U.uRain.value, nitro: P.boost, on: true, surf: P.surf });
+    const sl = P.air ? 0 : clamp((max(abs(P.slipR), abs(P.beta)) - .10) * 4.2, 0, 1) * sm(3, 9, P.speed) + (P.wheelspin > .3 ? .45 : 0) + (P.hand > .5 && P.speed > 5 ? .35 : 0) + (P.brk > .95 && P.speed > 9 ? .3 : 0); if ((this.rt = (this.rt || 0) - dt) <= 0 && this.input.g) { this.rt = .1; const q = P.air ? 0 : sl * .34 + (P.boost ? .30 : 0) + (P.surf === 2 && P.speed > 6 ? .22 : 0); if (q > .05) this.input.shake(q * .35, q, 130); } this.sound.frame({ rpm: P.rpm, load: P.thr, speed: P.speed, slip: sl, rain: U.uRain.value, nitro: P.boost, on: true, surf: P.surf, stall: !!this.bang });
   }
   /** Lights and city traffic keep time by the wall clock, so they agree on every screen. */
   beat() { return U.uBeat.value; }
@@ -260,9 +262,23 @@ class Game {
   /** Leave a mark on your car. */
   hurt(x, z, nx, nz, j) {
     this.jobs.bump(j);
-    if (save.car === 'bike' && j > 6.5) this.fall(nx, nz, j); const l = hypot(nx, nz) || 1, k = this.dmg.hit(this.P, x, z, nx / l, nz / l, j); if (k < .3) return; const P = this.P, c = this.hero.mp.color; this.fx.chips(x, P.y + .5, z, P.vx, P.vz, 5 + k * 9, [c.r * 2.2 + .02, c.g * 2.2 + .02, c.b * 2.2 + .02]); if (k > .55) { this.sound.glass(); this.fx.chips(x, P.y + .6, z, P.vx, P.vz, 6, [.9, .95, 1]); }
+    if (save.car === 'bike' && j > 6.5) this.fall(nx, nz, j); if (j > 12) this.blowout(); const l = hypot(nx, nz) || 1, k = this.dmg.hit(this.P, x, z, nx / l, nz / l, j); if (k < .3) return; const P = this.P, c = this.hero.mp.color; this.fx.chips(x, P.y + .5, z, P.vx, P.vz, 5 + k * 9, [c.r * 2.2 + .02, c.g * 2.2 + .02, c.b * 2.2 + .02]); if (k > .55) { this.sound.glass(); this.fx.chips(x, P.y + .6, z, P.vx, P.vz, 6, [.9, .95, 1]); }
     if (this.dmg.total > .45 && !this.told) { this.told = true; this.dash.points('Banged up', 'The garage or Market 24 fixes it', 3.4); }
   }
+  /** A hit this hard sets off the airbags: slow motion, a ringing head, then the car is put back on the road. */
+  blowout() {
+    if (this.bang || this.over || !this.go || this.jobs.film || save.car === 'bike' || this.scr !== 'drive' || !this.bags || performance.now() < (this.calm || 0)) return;
+    const P = this.P, w = this.w, free = (yaw) => { for (let q = 1.6; q <= 5.6; q += .4) { const x = P.x + sin(yaw) * q, z = P.z + cos(yaw) * q; let hit = false; w.near(x, z, .6, (o) => { if (o.box && !o.soft && o.h > 1.1 && x > o.x0 - .4 && x < o.x1 + .4 && z > o.z0 - .4 && z < o.z1 + .4) hit = true; if (!o.box && o.r > .22 && hypot(o.x - x, o.z - z) < o.r + .5) hit = true; }); if (hit) return false; } return true; };
+    let a = 1.3, k = 1; pick: for (const q of [1.15, 1.55, .75, 2.0, 2.5]) for (const s of [1, -1]) if (free(P.yaw + q * s)) { a = q; k = s; break pick; }
+    const v = max(this.vWas || 0, P.speed); this.bang = { t: 0, a, s: k, slow: !this.net.driving.length, len: this.mode === 'free' ? 4.0 : 3.3, v }; this.daze = 1; this.told = true; this.hero.mg.userData.u.uBust.value = 1; this.bags.inside = save.cam === 2; this.bags.fire(this.hero); this.hero.inside(save.cam === 2, P, 0, save.units); this.sound.airbag(); this.input.shake(1, 1, 650); this.shake = 1; this.endDrift(true); body.classList.add('crash'); $('flash').classList.remove('on'); void $('flash').offsetWidth; $('flash').classList.add('on');
+    const E = this.hero.seat.eye, s = sin(P.yaw), c = cos(P.yaw); this.dmg.dent([E[0] * .4, E[1] + .02, E[2] + .72], [0, 0, -1], 0, .62, 1.3, 0, 1); this.dmg.any = true; this.dmg.total = max(this.dmg.total, .66); for (let i = 0; i < 26; i++) { const q = i % 2 ? 1 : -1, x = P.x + c * q * .8 + s * R0(-.3, .6), z = P.z - s * q * .8 + c * R0(-.3, .6); if (i < 14) this.fx.smoke.add({ x, y: P.y + R0(.85, 1.1), z, vx: c * q * R0(.4, 1.5), vy: R0(.1, .7), vz: -s * q * R0(.4, 1.5), s: .16, gs: R0(.7, 1.3), a: .30, life: R0(1.0, 2.0), c: [.92, .91, .88], drag: 1.6, fadeIn: .04 }); }
+    this.fx.chips(P.x + s * 1.1, P.y + 1.0, P.z + c * 1.1, P.vx + s * 5, P.vz + c * 5, 26, [.9, .95, 1]);
+  }
+  crashing(dt) {
+    const B = this.bang, T = B.t += dt; this.bags.update(T); if (T > .95 && !B.told) { B.told = true; this.dash.points('Airbags!', `You hit that at ${Math.round(B.v * (save.units === 'mph' ? 2.237 : 3.6))} ${save.units === 'mph' ? 'mph' : 'km/h'}`, 2.4); } if (T > .5 && !B.horn) { B.horn = true; this.sound.dying(); }
+    $('fade').style.opacity = sm(B.len - .40, B.len - .06, T); if (T >= B.len) { this.wake(true); return dt; } return B.slow ? dt * (T < .85 ? .11 : lerp(.11, 1, sm(.85, 1.35, T))) : dt;
+  }
+  wake(tow) { if (!this.bang) return; this.bang = null; this.daze = 0; this.hero.mg.userData.u.uBust.value = 0; this.bags.hide(); this.calm = performance.now() + 4000; body.classList.remove('crash'); $('fade').style.opacity = 0; if (tow) { this.fixCar(); this.unstick(); } }
   /** Hit something hard on the motorcycle and the rider flies off. Two seconds later you are back on. */
   fall(nx, nz, j) {
     if (this.down || this.over || this.mode === 'menu') return; const P = this.P, R = this.hero.rob, l = hypot(nx, nz) || 1; this.st.scene.attach(R); this.down = { t: 0, s: Math.random() < .5 ? -1 : 1, vx: P.vx * .55 - nx / l * j * .7, vy: 3.0 + min(3, j * .2), vz: P.vz * .55 - nz / l * j * .7, w: new V3(R0(-4, 4), R0(-3, 3), R0(-5, 5)), hit: 0 }; this.st.hideForCube.push(R); this.dash.msg('Wipeout', 1.6); this.sound.glass(); this.hero.torso.visible = true;
@@ -323,8 +339,11 @@ class Game {
     const P = this.P, c = this.st.cam, m = this.over ? 1 : save.cam, bk = save.car === 'bike', big = { truck: 1.22, bike: .80 }[save.car] || 1; this.shake *= 1 - min(1, dt * 4.5); const sp = P.speed, vib = this.shake * .16 + (P.boost ? .010 : 0) + max(0, sp - 45) * .0002, jx = (Math.random() - .5) * vib, jy = (Math.random() - .5) * vib; const back = I.back ? PI : 0, tall = c.aspect < .8 ? 1.35 : 1;
     const first = m === 2 && !back && !this.down; this.hero.inside(first, P, dt, save.units); if (first !== this.wasIn) { this.wasIn = first; body.classList.toggle('inside', first); }
     if (first) {      // from the driver's seat: fixed to the car, with a little lean into the bend
-      const e = this.hero.seat.eye, B = this.hero.body, p = P2(P, this.w); this.hero.pose(p); this.lean = lerp(this.lean || 0, clamp(P.ay * .0018, -.03, .03), min(1, dt * 6)); c.position.set(e[0] - this.lean, e[1] + jy * .25, e[2] - clamp(P.ax * .0016, -.03, .03)).applyMatrix4(B.matrixWorld);
-      const y = P.steer * .32 - (I.look || 0) * 1.9, d = this.cv.set(sin(y) * 10, bk ? -2.1 : -.72, cos(y) * 10).transformDirection(B.matrixWorld); c.lookAt(c.position.x + d.x * 10, c.position.y + d.y * 10, c.position.z + d.z * 10); c.rotateZ(-(P.gr + P.roll) * .55); c.fov = lerp(bk ? 74 : 66, bk ? 90 : 80, sm(10, 80, sp)) + (P.boost ? 4 : 0); if (c.aspect < .8) c.fov = 84; c.near = .09;
+      const X = this.bang, q = X ? (X.t < .42 ? X.t * .30 : .126 + (X.t - .42) * .82) : 0, at = (k, v) => { let i = 0; while (i < k.length - 2 && q > k[i + 1]) i++; return lerp(v[i], v[i + 1], sm(k[i], k[i + 1], q)); }, fwd = X ? at([0, .18, .38, .52, .78, 1.05, 2.4], [0, .04, .060, .066, -.02, -.06, -.02]) : 0, nod = X ? at([0, .16, .40, .55, .85, 1.2, 2.4], [0, -1.6, -3.4, -3.2, .6, -.4, 0]) : 0;
+      const e = this.hero.seat.eye, B = this.hero.body, p = P2(P, this.w); this.hero.pose(p); this.lean = lerp(this.lean || 0, clamp(P.ay * .0018, -.03, .03), min(1, dt * 6)); c.position.set(e[0] - this.lean, e[1] + jy * .25, e[2] + fwd - (X ? 0 : clamp(P.ax * .0016, -.03, .03))).applyMatrix4(B.matrixWorld);
+      const y = P.steer * .32 - (I.look || 0) * 1.9, d = this.cv.set(sin(y) * 10, bk ? -2.1 : -.72 + nod, cos(y) * 10).transformDirection(B.matrixWorld); c.lookAt(c.position.x + d.x * 10, c.position.y + d.y * 10, c.position.z + d.z * 10); c.rotateZ(-(P.gr + P.roll) * .55); c.fov = lerp(bk ? 74 : 66, bk ? 90 : 80, sm(10, 80, sp)) + (P.boost ? 4 : 0); if (c.aspect < .8) c.fov = 84; c.near = X ? .035 : .09; if (X) c.rotateZ(sin(q * 5) * .06 * Math.exp(-q * 1.4));
+    } else if (this.bang) {      // close on the cabin while the bags burst, then back to show the wreck
+      const B = this.bang, w = sm(1.0, 3.0, B.t), y = P.yaw + B.s * (B.a + B.t * .07), r = lerp(2.75 - .35 * sm(0, 1, B.t), 4.7, w) * (c.aspect < .8 ? 1.5 : 1) * (save.car === 'truck' ? 1.12 : 1), e = this.hero.seat.eye, f = e[2] + lerp(.12, .1, w), s = sin(P.yaw), k = cos(P.yaw), tx = P.x + s * f, tz = P.z + k * f; c.position.set(tx + sin(y) * r + jx, P.y + e[1] + lerp(.34, .30, w) + jy, tz + cos(y) * r); c.lookAt(tx + jx, P.y + e[1] - lerp(.10, .30, w) + jy, tz); c.fov = this.fov = 46; c.near = .12;
     } else if (m === 2) { const s = sin(P.yaw), k = cos(P.yaw), f = this.info[save.car].min[0] - .15; c.position.set(P.x + s * f, P.y + 1.32 * big, P.z + k * f); c.lookAt(P.x - s * 12, P.y + .7, P.z - k * 12); c.fov = 64; c.near = .12; }
     else if (m === 3) { const s = sin(P.yaw), k = cos(P.yaw), f = bk ? [.62, 1.02] : save.car === 'truck' ? [1.45, 1.66] : save.car === 'super' ? [1.05, 1.02] : save.car === 'muscle' ? [.95, 1.20] : [.98, 1.14]; c.position.set(P.x + s * f[0], P.y + f[1] + P.heave + jy * .3, P.z + k * f[0]); const y = P.yaw + back - P.steer * .10; c.lookAt(P.x + s * f[0] + sin(y) * 10, P.y + f[1] - .55 - P.pitch * 14 - P.gp * 10, P.z + k * f[0] + cos(y) * 10); c.fov = lerp(66, 82, sm(10, 80, sp)); c.near = .12; }
     else {
