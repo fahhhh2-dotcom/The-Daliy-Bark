@@ -1,7 +1,7 @@
 // Airbags. The cloth was simulated in Blender: it bursts out of the wheel, catches the driver and goes limp. Here it is played back in the car you drive.
 import * as THREE from 'three';
-import { LAYER, lit } from './gfx.js?v=1798389959';
-import { LIB } from './cars.js?v=1798389959';
+import { LAYER, lit } from './gfx.js?v=1798390285';
+import { LIB } from './cars.js?v=1798390285';
 const { sin, cos, min, max, abs, PI } = Math, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 /** One cushion that follows the simulated cloth. */
@@ -30,7 +30,8 @@ export class Airbags {
     if (this.name === hero.name) return; this.name = hero.name; const S = this.seat = hero.seat, g = LIB[hero.name].body.glass, p = g.attributes.position, n = g.attributes.normal, E = S.eye; let top = -9, bot = 9, z0 = 9, z1 = -9; const pts = []; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); if (x < .3 || abs(n.getX(i)) < .62 || abs(z - E[2]) > 1.0 || y < E[1] - .42) continue; pts.push([y, x]); top = max(top, y); bot = min(bot, y); z0 = min(z0, z); z1 = max(z1, z); }
     if (!pts.length) { top = E[1] + .10; bot = E[1] - .2; z0 = E[2] - .6; z1 = E[2] + .5; pts.push([top, .55], [bot, .68]); } let a = 0, b = 0, c = 0, d = 0; for (const [y, x] of pts) { a += y; b += x; c += y * y; d += x * y; } const N = pts.length, k = (N * d - a * b) / (N * c - a * a || 1); this.win = { top, bot, z0: max(z0, E[2] - .62) + .04, z1: min(z1, E[2] + .52) - .04, x: (y) => (b - k * a) / N + k * y };
   }
-  fire(hero) { this.fit(hero); for (const o of [...this.b.map(b => b.m), ...this.c.map(c => c.m)]) { hero.body.add(o); o.visible = true; } this.on = true; this.update(0); }
+  /** side: the window the camera looks through stays free of its curtain. */
+  fire(hero, side = 0) { this.fit(hero); for (const o of [...this.b.map(b => b.m), ...this.c.map(c => c.m)]) { hero.body.add(o); o.visible = true; } for (const c of this.c) if (c.s === side) c.m.visible = false; this.on = true; this.update(0); }
   hide() { if (!this.on) return; this.on = false; for (const o of [...this.b.map(b => b.m), ...this.c.map(c => c.m)]) { o.visible = false; o.removeFromParent(); } }
   /** T: seconds since they went off. The burst is slowed down a little, so that you can see it. */
   update(T) {

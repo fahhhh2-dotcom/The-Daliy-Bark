@@ -1,21 +1,21 @@
 // Torque City: boot, game loop, cameras, modes and menus.
 import * as THREE from 'three';
-import { U, LAYER, lit } from './gfx.js?v=1798389959';
-import { Stage, TIMES, QUALITY, guess } from './stage.js?v=1798389959';
-import { S } from './materials.js?v=1798389959';
-import { World, Loader, gather, mergeParts } from './world.js?v=1798389959';
-import { SPECS, HeroCar, Fleet, loadCar } from './cars.js?v=1798389959';
-import { Vehicle, carVsCar, clamp, lerp, sm, wrap } from './vehicle.js?v=1798389959';
-import { Roads, Traffic, Racer, Path } from './traffic.js?v=1798389959';
-import { FX } from './fx.js?v=1798389959';
-import { Net, cleanName } from './net.js?v=1798389959';
-import { cleanCode } from './link.js?v=1798389959';
-import { Rivals, LOOPS, PARTS, cash, earn, fitted, price, buy, tuned } from './rivals.js?v=1798389959';
-import { Sound } from './audio.js?v=1798389959';
-import { Damage } from './damage.js?v=1798389959';
-import { Airbags } from './airbag.js?v=1798389959';
-import { Jobs, STORY } from './missions.js?v=1798389959';
-import { $, save, store, seg, Input, KEYS, PADKEYS, Dash, MiniMap, clock, nth, fullscreen } from './ui.js?v=1798389959';
+import { U, LAYER, lit } from './gfx.js?v=1798390285';
+import { Stage, TIMES, QUALITY, guess } from './stage.js?v=1798390285';
+import { S } from './materials.js?v=1798390285';
+import { World, Loader, gather, mergeParts } from './world.js?v=1798390285';
+import { SPECS, HeroCar, Fleet, loadCar } from './cars.js?v=1798390285';
+import { Vehicle, carVsCar, clamp, lerp, sm, wrap } from './vehicle.js?v=1798390285';
+import { Roads, Traffic, Racer, Path } from './traffic.js?v=1798390285';
+import { FX } from './fx.js?v=1798390285';
+import { Net, cleanName } from './net.js?v=1798390285';
+import { cleanCode } from './link.js?v=1798390285';
+import { Rivals, LOOPS, PARTS, cash, earn, fitted, price, buy, tuned } from './rivals.js?v=1798390285';
+import { Sound } from './audio.js?v=1798390285';
+import { Damage } from './damage.js?v=1798390285';
+import { Airbags } from './airbag.js?v=1798390285';
+import { Jobs, STORY } from './missions.js?v=1798390285';
+import { $, save, store, seg, Input, KEYS, PADKEYS, Dash, MiniMap, clock, nth, fullscreen } from './ui.js?v=1798390285';
 
 const V3 = THREE.Vector3, { sin, cos, abs, min, max, hypot, atan2, PI } = Math, body = document.body;
 const TOTAL = 21450000;       // bytes of models and textures, for an honest loading bar
@@ -234,7 +234,7 @@ class Game {
     if (this.jobs.hold) I = { ...I, steer: 0, gas: 0, brake: P.vf > .5 ? 1 : 0, hand: true, boost: false };
     if (!I.boost) this.dry = false; else if (this.nitro <= .015) this.dry = true;      // once it runs out, let go and press again
     P.boost = !!(I.boost && !this.dry && this.go && !this.over && P.vf > -1); if (P.boost) { this.nitro = max(0, this.nitro - dt / (3.3 + .9 * fitted(save.car).nitro)); if (!this.was && !(this.sound.rec && this.sound.rec.boost)) this.sound.whoosh(); I.gas = 1; } else this.nitro = min(1, this.nitro + dt / (30 - 5 * fitted(save.car).nitro)); this.was = P.boost;
-    const ev = this.ev ||= { wall: (v, j, x, z, nx, nz) => { const me = v === P; if (j > 1.2) fx.sparks(x, .5 + v.y, z, nx, nz, v.vx, v.vz, min(26, j * 2)); if (me) this.hurt(x, z, nx, nz, j); if (me && j > .8) { this.input.shake(j / 9, j / 12, 90 + min(260, j * 22)); this.sound.crash(j / 13); this.shake = max(this.shake, min(1, j / 12)); if (j > 3) this.endDrift(true); } }, smash: (v, o, sp) => { fx.debris.hit(o, v, v.vx, v.vz); const wood = { boxes: [.5, .35, .22], cone: [.8, .2, .03], barrel: [.8, .2, .03], trash: [.05, .15, .1] }[o.t] || [.35, .35, .36]; fx.chips(o.x, .6, o.z, v.vx, v.vz, 9, wood); if (['lamp', 'signal', 'meter', 'bollard'].includes(o.t)) fx.sparks(o.x, .5, o.z, 0, 0, v.vx, v.vz, 12); if (v === P) { if (o.m > 12) this.hurt(o.x, o.z, v.x - o.x, v.z - o.z, min(6, 1 + o.m / 70)); this.sound.crash(min(.55, .12 + o.m / 600 + sp / 130)); this.shake = max(this.shake, .22 + min(.3, o.m / 700)); this.score(25, 'Smash'); } }, crash: (a, b, j, x, z, nx, nz) => { if (j > 1) fx.sparks(x, .55, z, nx, nz, a.vx, a.vz, min(24, j * 3)); if (a === P) this.hurt(x, z, nx, nz, j); else if (b === P) this.hurt(x, z, -nx, -nz, j); if (a === P || b === P) { this.jobs.knock(a === P ? b : a, j); if (j > .6) { this.input.shake(j / 8, j / 10, 90 + min(260, j * 24)); this.sound.crash(j / 10); this.shake = max(this.shake, min(.9, j / 10)); } if (j > 2.5) this.endDrift(true); } }, honk: (c) => { if ((c.x - P.x) ** 2 + (c.z - P.z) ** 2 < 1600) this.sound.horn('short', .8 + Math.random() * .4); } };
+    const ev = this.ev ||= { wall: (v, j, x, z, nx, nz) => { const me = v === P; if (j > 1.2) fx.sparks(x, .5 + v.y, z, nx, nz, v.vx, v.vz, min(26, j * 2)); if (me) this.hurt(x, z, nx, nz, j); if (me && j > .8) { this.input.shake(j / 9, j / 12, 90 + min(260, j * 22)); this.sound.crash(j / 13); this.shake = max(this.shake, min(1, j / 12)); if (j > 3) this.endDrift(true); } }, smash: (v, o, sp) => { fx.debris.hit(o, v, v.vx, v.vz); const wood = { boxes: [.5, .35, .22], cone: [.8, .2, .03], barrel: [.8, .2, .03], trash: [.05, .15, .1] }[o.t] || [.35, .35, .36]; fx.chips(o.x, .6, o.z, v.vx, v.vz, 9, wood); if (['lamp', 'signal', 'meter', 'bollard'].includes(o.t)) fx.sparks(o.x, .5, o.z, 0, 0, v.vx, v.vz, 12); if (v === P) { if (o.m > 12) this.hurt(o.x, o.z, v.x - o.x, v.z - o.z, min(6, 1 + o.m / 70)); this.sound.crash(min(.55, .12 + o.m / 600 + sp / 130)); this.shake = max(this.shake, .22 + min(.3, o.m / 700)); this.score(25, 'Smash'); } }, crash: (a, b, j, x, z, nx, nz) => { if (j > 1) fx.sparks(x, .55, z, nx, nz, a.vx, a.vz, min(24, j * 3)); if (a === P) this.hurt(x, z, nx, nz, j); else if (b === P) this.hurt(x, z, -nx, -nz, j); if (a === P || b === P) { if (j > 18) this.blowout(); this.jobs.knock(a === P ? b : a, j); if (j > .6) { this.input.shake(j / 8, j / 10, 90 + min(260, j * 24)); this.sound.crash(j / 10); this.shake = max(this.shake, min(.9, j / 10)); } if (j > 2.5) this.endDrift(true); } }, honk: (c) => { if ((c.x - P.x) ** 2 + (c.z - P.z) ** 2 < 1600) this.sound.horn('short', .8 + Math.random() * .4); } };
     // ---- fixed steps keep the handling identical at any frame rate
     this.acc = min(this.acc + dt, .1); const H = 1 / 120, R = this.racers; const rin = R.map(r => r.think(dt, this.route, true, { prog: this.ps }, [P, ...R.map(q => q.v), ...mates.map(o => o.car.b)], this.go)); while (this.acc >= H) { this.acc -= H; P.step(H, I, w, env); P.collideWorld(w, ev); R.forEach((r, i) => { r.v.step(H, rin[i], w, env); r.v.collideWorld(w, ev); }); for (let i = 0; i < R.length; i++) { carVsCar(P, R[i].v, ev); for (let j = i + 1; j < R.length; j++) carVsCar(R[i].v, R[j].v, null); } }
     if (this.down) this.falling(dt);
@@ -262,7 +262,7 @@ class Game {
   /** Leave a mark on your car. */
   hurt(x, z, nx, nz, j) {
     this.jobs.bump(j);
-    if (save.car === 'bike' && j > 6.5) this.fall(nx, nz, j); if (j > 12) this.blowout(); const l = hypot(nx, nz) || 1, k = this.dmg.hit(this.P, x, z, nx / l, nz / l, j); if (k < .3) return; const P = this.P, c = this.hero.mp.color; this.fx.chips(x, P.y + .5, z, P.vx, P.vz, 5 + k * 9, [c.r * 2.2 + .02, c.g * 2.2 + .02, c.b * 2.2 + .02]); if (k > .55) { this.sound.glass(); this.fx.chips(x, P.y + .6, z, P.vx, P.vz, 6, [.9, .95, 1]); }
+    if (save.car === 'bike' && j > 6.5) this.fall(nx, nz, j); if (j > 26) this.blowout();      // about 55 mph straight into a wall const l = hypot(nx, nz) || 1, k = this.dmg.hit(this.P, x, z, nx / l, nz / l, j); if (k < .3) return; const P = this.P, c = this.hero.mp.color; this.fx.chips(x, P.y + .5, z, P.vx, P.vz, 5 + k * 9, [c.r * 2.2 + .02, c.g * 2.2 + .02, c.b * 2.2 + .02]); if (k > .55) { this.sound.glass(); this.fx.chips(x, P.y + .6, z, P.vx, P.vz, 6, [.9, .95, 1]); }
     if (this.dmg.total > .45 && !this.told) { this.told = true; this.dash.points('Banged up', 'The garage or Market 24 fixes it', 3.4); }
   }
   /** A hit this hard sets off the airbags: slow motion, a ringing head, then the car is put back on the road. */
@@ -270,7 +270,7 @@ class Game {
     if (this.bang || this.over || !this.go || this.jobs.film || save.car === 'bike' || this.scr !== 'drive' || !this.bags || performance.now() < (this.calm || 0)) return;
     const P = this.P, w = this.w, free = (yaw) => { for (let q = 1.6; q <= 5.6; q += .4) { const x = P.x + sin(yaw) * q, z = P.z + cos(yaw) * q; let hit = false; w.near(x, z, .6, (o) => { if (o.box && !o.soft && o.h > 1.1 && x > o.x0 - .4 && x < o.x1 + .4 && z > o.z0 - .4 && z < o.z1 + .4) hit = true; if (!o.box && o.r > .22 && hypot(o.x - x, o.z - z) < o.r + .5) hit = true; }); if (hit) return false; } return true; };
     let a = 1.3, k = 1; pick: for (const q of [1.15, 1.55, .75, 2.0, 2.5]) for (const s of [1, -1]) if (free(P.yaw + q * s)) { a = q; k = s; break pick; }
-    const v = max(this.vWas || 0, P.speed); this.bang = { t: 0, a, s: k, slow: !this.net.driving.length, len: this.mode === 'free' ? 4.0 : 3.3, v }; this.daze = 1; this.told = true; this.hero.mg.userData.u.uBust.value = 1; this.bags.inside = save.cam === 2; this.bags.fire(this.hero); this.hero.inside(save.cam === 2, P, 0, save.units); this.sound.airbag(); this.input.shake(1, 1, 650); this.shake = 1; this.endDrift(true); body.classList.add('crash'); $('flash').classList.remove('on'); void $('flash').offsetWidth; $('flash').classList.add('on');
+    const v = max(this.vWas || 0, P.speed); this.bang = { t: 0, a, s: k, slow: !this.net.driving.length, len: this.mode === 'free' ? 4.0 : 3.3, v }; this.daze = 1; this.told = true; this.hero.mg.userData.u.uBust.value = 1; this.bags.inside = save.cam === 2; this.bags.fire(this.hero, save.cam === 2 ? 0 : k); this.hero.inside(save.cam === 2, P, 0, save.units); this.sound.airbag(); this.input.shake(1, 1, 650); this.shake = 1; this.endDrift(true); body.classList.add('crash'); $('flash').classList.remove('on'); void $('flash').offsetWidth; $('flash').classList.add('on');
     const E = this.hero.seat.eye, s = sin(P.yaw), c = cos(P.yaw); this.dmg.dent([E[0] * .4, E[1] + .02, E[2] + .72], [0, 0, -1], 0, .62, 1.3, 0, 1); this.dmg.any = true; this.dmg.total = max(this.dmg.total, .66); for (let i = 0; i < 26; i++) { const q = i % 2 ? 1 : -1, x = P.x + c * q * .8 + s * R0(-.3, .6), z = P.z - s * q * .8 + c * R0(-.3, .6); if (i < 14) this.fx.smoke.add({ x, y: P.y + R0(.85, 1.1), z, vx: c * q * R0(.4, 1.5), vy: R0(.1, .7), vz: -s * q * R0(.4, 1.5), s: .16, gs: R0(.7, 1.3), a: .30, life: R0(1.0, 2.0), c: [.92, .91, .88], drag: 1.6, fadeIn: .04 }); }
     this.fx.chips(P.x + s * 1.1, P.y + 1.0, P.z + c * 1.1, P.vx + s * 5, P.vz + c * 5, 26, [.9, .95, 1]);
   }
@@ -278,7 +278,7 @@ class Game {
     const B = this.bang, T = B.t += dt; this.bags.update(T); if (T > .95 && !B.told) { B.told = true; this.dash.points('Airbags!', `You hit that at ${Math.round(B.v * (save.units === 'mph' ? 2.237 : 3.6))} ${save.units === 'mph' ? 'mph' : 'km/h'}`, 2.4); } if (T > .5 && !B.horn) { B.horn = true; this.sound.dying(); }
     $('fade').style.opacity = sm(B.len - .40, B.len - .06, T); if (T >= B.len) { this.wake(true); return dt; } return B.slow ? dt * (T < .85 ? .11 : lerp(.11, 1, sm(.85, 1.35, T))) : dt;
   }
-  wake(tow) { if (!this.bang) return; this.bang = null; this.daze = 0; this.hero.mg.userData.u.uBust.value = 0; this.bags.hide(); this.calm = performance.now() + 4000; body.classList.remove('crash'); $('fade').style.opacity = 0; if (tow) { this.fixCar(); this.unstick(); } }
+  wake(tow) { if (!this.bang) return; this.bang = null; this.daze = 0; this.hero.mg.userData.u.uBust.value = 0; this.bags.hide(); this.calm = performance.now() + 20000; body.classList.remove('crash'); $('fade').style.opacity = 0; if (tow) { this.fixCar(); this.unstick(); } }
   /** Hit something hard on the motorcycle and the rider flies off. Two seconds later you are back on. */
   fall(nx, nz, j) {
     if (this.down || this.over || this.mode === 'menu') return; const P = this.P, R = this.hero.rob, l = hypot(nx, nz) || 1; this.st.scene.attach(R); this.down = { t: 0, s: Math.random() < .5 ? -1 : 1, vx: P.vx * .55 - nx / l * j * .7, vy: 3.0 + min(3, j * .2), vz: P.vz * .55 - nz / l * j * .7, w: new V3(R0(-4, 4), R0(-3, 3), R0(-5, 5)), hit: 0 }; this.st.hideForCube.push(R); this.dash.msg('Wipeout', 1.6); this.sound.glass(); this.hero.torso.visible = true;

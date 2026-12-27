@@ -1,13 +1,13 @@
 // Story missions, jobs around the city, the police, hidden coins, speed cameras and daily challenges.
 import * as THREE from 'three';
-import { U, LAYER, lit } from './gfx.js?v=1798389959';
-import { S, trim } from './materials.js?v=1798389959';
-import { gather, mergeParts, DEPTH } from './world.js?v=1798389959';
-import { person } from './cars.js?v=1798389959';
-import { Vehicle, clamp, lerp, sm, wrap } from './vehicle.js?v=1798389959';
-import { Racer, Path } from './traffic.js?v=1798389959';
-import { save, store, $, clock } from './ui.js?v=1798389959';
-import { cash, earn } from './rivals.js?v=1798389959';
+import { U, LAYER, lit } from './gfx.js?v=1798390285';
+import { S, trim } from './materials.js?v=1798390285';
+import { gather, mergeParts, DEPTH } from './world.js?v=1798390285';
+import { person } from './cars.js?v=1798390285';
+import { Vehicle, clamp, lerp, sm, wrap } from './vehicle.js?v=1798390285';
+import { Racer, Path } from './traffic.js?v=1798390285';
+import { save, store, $, clock } from './ui.js?v=1798390285';
+import { cash, earn } from './rivals.js?v=1798390285';
 const { sin, cos, abs, min, max, hypot, atan2, PI, round, ceil, random } = Math, V3 = THREE.Vector3, MPH = 2.23694;
 
 // ---------------------------------------------------------------- people and places
@@ -48,7 +48,8 @@ const E8 = { cyl: 8, idle: 750, red: 6200, tone: .8, rough: .4 };
 export const NPC = { police: { top: 80, power: 25, grip: 1.98, drift: .7, brake: 13.5, mass: 1750, engine: E8 }, van: { top: 42, power: 13, grip: 1.55, drift: .7, brake: 10, mass: 2100, engine: { cyl: 6, idle: 700, red: 4800, tone: .6, rough: .5 } },
   // ordinary drivers, once you have made them angry
   sedan: { top: 72, power: 20, grip: 1.82, drift: .8, brake: 12, mass: 1450, engine: E8 }, hatch: { top: 68, power: 21, grip: 1.88, drift: .8, brake: 12, mass: 1150, engine: E8 }, suv: { top: 66, power: 19, grip: 1.70, drift: .8, brake: 11, mass: 1950, engine: E8 }, bus: { top: 52, power: 15, grip: 1.45, drift: .5, brake: 9, mass: 9000, engine: E8 } };
-const RAGE = ['Hey! Watch where you are going!', 'My car! You are going to pay for that!', 'Oh, you want to race? Let us race!', 'Do you know how much this cost? Race me!', 'Nobody bumps my car. Line up!'];
+const SHOUT = ['Hey! Watch where you are going!', 'My paint! I just washed it!', 'Did you find your license in a cereal box?', 'Are you kidding me?', 'Not the bumper!', 'Ow! My coffee!', 'I am telling my mom!', 'Use your brakes!', 'This is a rental!', 'Seriously? Again?', 'You are lucky I am late for work!'];
+const RAGE = ['You hit me? Race me!', 'Oh, you want to race? Let us race!', 'Do you know how much this cost? Race me!', 'Nobody bumps my car. Line up!'];
 
 /** Drives a route to its end. */
 class Runner extends Racer {
@@ -191,7 +192,13 @@ stranger(pose = 'N_hail') { const i = random() * 8 | 0, c = [[.40, .05, .05], [.
     const g = this.g, P = def.from || g.P, R = g.roads, n = R.nearest(P.x, P.z, P.yaw), l = R.lanes.find(q => q.e === n.l.e && q.from === n.l.from && q.n === 0) || n.l, q = l.path.at(clamp(n.d, 2, max(2, l.path.L - 14))), c = cos(q[2]), k = -sin(q[2]), o = def.wide ? 2.5 : 1.75; def.from ||= { x: P.x, z: P.z, yaw: P.yaw }; for (const t of [...g.tr.cars]) if (hypot(t.x - q[0], t.z - q[1]) < 13) g.tr.drop(t); return { cx: q[0] - c * o, cz: q[1] - k * o, yaw: q[2], him: [q[0] + c * o, q[1] + k * o] };
   }
   /** You bumped somebody in traffic. For a few seconds they are up for a race. */
-  anger(c) { if (this.hot || c.parked || (this.mad && this.mad.c === c && this.mad.t > 3)) return; const g = this.g, P = g.P, ks = Object.keys(PLACES).filter(k => { const T = this.place(k), d = hypot(T.cx - P.x, T.cz - P.z); return d > 260 && d < 620; }); if (!ks.length) return; const to = ks[random() * ks.length | 0], n = c.who ||= NAMES[random() * NAMES.length | 0]; this.mad = { c, n, to, t: 11, pay: 150 + round(random() * 5) * 50 }; if (!this.line) { this.lines = []; this.say(RAGE[random() * RAGE.length | 0], 'mad'); } }
+  /** You bumped somebody. Most people shout or drive off, some want a race, and if you keep doing it somebody calls the police. */
+  anger(c) {
+    if (this.hot || c.parked || (this.mad && this.mad.c === c && this.mad.t > 3)) return; const now = this.g.clockT; if (c.sore > now) return; c.sore = now + 5; c.temper ??= random(); this.bumps = (this.bumps || []).filter(t => now - t < 70); this.bumps.push(now);
+    if (c.temper > .38) { c.who ||= NAMES[random() * NAMES.length | 0]; if (!this.line) { const cops = this.bumps.length > 3 && c.temper > .7 && now > (this.snitch || 0) && this.g.mode === 'free'; this.lines = []; this.say(cops ? 'That is it. I am calling the police!' : SHOUT[random() * SHOUT.length | 0], 'mad'); this.lastMad = c.who; if (cops) { this.snitch = now + 240; this.bumps = []; this.police(1, 3); } } if (c.temper > .62) c.mood = 1.9; return; }
+    this.challenge(c);
+  }
+  challenge(c) { const g = this.g, P = g.P, ks = Object.keys(PLACES).filter(k => { const T = this.place(k), d = hypot(T.cx - P.x, T.cz - P.z); return d > 260 && d < 620; }); if (!ks.length) return; const to = ks[random() * ks.length | 0], n = c.who ||= NAMES[random() * NAMES.length | 0]; this.mad = { c, n, to, t: 11, pay: 150 + round(random() * 5) * 50 }; if (!this.line) { this.lines = []; this.say(RAGE[random() * RAGE.length | 0], 'mad'); } }
   street() { const M = this.mad, c = M.c, T = this.place(M.to); this.mad = null; this.g.tr.drop(c); this.lastMad = M.n; const def = { n: 'Street race', who: 'mad', here: true, wide: c.type === 'bus', pay: M.pay, kind: 'win', steps: [{ do: 'beat', to: M.to, car: c.type, name: M.n, col: c.col, skill: .84 + random() * .12, say: `Beat ${M.n} to ${T.name}` }], end: [['Fine, you win. Nice driving.', 'Okay, okay. You are fast.', 'I want a rematch!'][random() * 3 | 0], 'mad'] }; this.start(def, true); }
   // ---------------------------------------------------------------- police
   police(n, wait = 0) { this.heat = n; this.lost = 0; this.bust = 0; this.wait = wait; this.hot = true; this.g.fleet.t.police || this.g.fleet.type(this.g.L, 'police').catch(() => { }); }

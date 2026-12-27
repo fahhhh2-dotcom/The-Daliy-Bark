@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { U, LAYER, lit } from './gfx.js?v=1798389959';
-import { S, M, makeMaterials, noiseTexture, textureArray } from './materials.js?v=1798389959';
+import { U, LAYER, lit } from './gfx.js?v=1798390285';
+import { S, M, makeMaterials, noiseTexture, textureArray } from './materials.js?v=1798390285';
 
 const V3 = THREE.Vector3, D2R = Math.PI / 180;
 export const WALLS = ['brick_red', 'brick_tan', 'brick_dark', 'brick_white', 'limestone', 'granite', 'terracotta', 'concrete', 'stucco', 'panel', 'corrugated', 'wood', 'fabric', 'metal', 'bark', 'roof', 'sidewalk', 'grass'];
