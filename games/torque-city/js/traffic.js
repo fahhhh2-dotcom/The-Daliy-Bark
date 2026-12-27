@@ -1,6 +1,6 @@
 // Roads as data: lanes, city traffic that follows lights and keeps its distance, and the rival racers.
-import { Vehicle, clamp, lerp, sm, wrap } from './vehicle.js?v=1798392015';
-import { SPECS } from './cars.js?v=1798392015';
+import { Vehicle, clamp, lerp, sm, wrap } from './vehicle.js?v=1798392638';
+import { SPECS } from './cars.js?v=1798392638';
 const { hypot, atan2, sin, cos, min, max, abs, PI } = Math;
 
 export class Path {            // polyline with arc length
@@ -52,9 +52,10 @@ export class Traffic {
   clear() { for (const c of [...this.cars]) this.drop(c); }
   /** movers: things traffic should not drive into (player, racers). */
   update(dt, time, P, movers, night, ev) {
-    const fx = sin(P.yaw), fz = cos(P.yaw), R = this.R; if (this.on) { let n = 0; while (this.cars.length < this.want && n++ < 2) if (!this.spawn(P.x, P.z, fx, fz, this.fresh)) break; } if (this.cars.length >= this.want * .8) this.fresh = false;
+    const fx = sin(P.yaw), fz = cos(P.yaw), R = this.R; const want = this.now = P.z > 400 ? Math.max(3, Math.round(this.want * .22)) : this.want;      // quiet country roads
+    if (this.on) { let n = 0; while (this.cars.length < want && n++ < 2) if (!this.spawn(P.x, P.z, fx, fz, this.fresh)) break; } if (this.cars.length >= want * .8) this.fresh = false;
     for (const c of [...this.cars]) {
-      const D = hypot(c.x - P.x, c.z - P.z); if (D > 270 || (!this.on && D > 60)) { this.drop(c); continue; }
+      const D = hypot(c.x - P.x, c.z - P.z); if (D > 270 || (!this.on && D > 60) || (this.cars.length > want + 2 && D > 70 && (c.x - P.x) * fx + (c.z - P.z) * fz < -20)) { this.drop(c); continue; }
       const L = night > .3 ? 1 : 0; c.hit *= 1 - min(1, dt * 3);
       if (c.phys > 0) {      // knocked out of its lane: slide to a stop
         c.phys -= dt; this.slide(c, dt); c.lamp[0] = L; c.lamp[1] = L * .5; c.lamp[2] = 1; if (c.phys <= 0 && hypot(c.vx, c.vz) > .6) c.phys = .5; if (c.phys <= 0) { if (D > 90) this.drop(c); else c.phys = 1.5; } continue;

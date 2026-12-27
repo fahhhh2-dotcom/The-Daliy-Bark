@@ -1,22 +1,22 @@
 // Torque City: boot, game loop, cameras, modes and menus.
 import * as THREE from 'three';
-import { U, LAYER, lit } from './gfx.js?v=1798392015';
-import { Stage, TIMES, QUALITY, guess } from './stage.js?v=1798392015';
-import { S } from './materials.js?v=1798392015';
-import { World, Loader, gather, mergeParts } from './world.js?v=1798392015';
-import { SPECS, HeroCar, Fleet, loadCar } from './cars.js?v=1798392015';
-import { Vehicle, carVsCar, clamp, lerp, sm, wrap } from './vehicle.js?v=1798392015';
-import { Roads, Traffic, Racer, Path } from './traffic.js?v=1798392015';
-import { FX } from './fx.js?v=1798392015';
-import { Net, cleanName } from './net.js?v=1798392015';
-import { cleanCode } from './link.js?v=1798392015';
-import { Rivals, LOOPS, PARTS, cash, earn, fitted, price, buy, tuned } from './rivals.js?v=1798392015';
-import { Sound } from './audio.js?v=1798392015';
-import { Damage } from './damage.js?v=1798392015';
-import { Airbags } from './airbag.js?v=1798392015';
-import { BigMap } from './bigmap.js?v=1798392015';
-import { Jobs, STORY, PLACES } from './missions.js?v=1798392015';
-import { $, save, store, seg, Input, KEYS, PADKEYS, Dash, MiniMap, clock, nth, fullscreen } from './ui.js?v=1798392015';
+import { U, LAYER, lit } from './gfx.js?v=1798392638';
+import { Stage, TIMES, QUALITY, guess } from './stage.js?v=1798392638';
+import { S } from './materials.js?v=1798392638';
+import { World, Loader, gather, mergeParts } from './world.js?v=1798392638';
+import { SPECS, HeroCar, Fleet, loadCar } from './cars.js?v=1798392638';
+import { Vehicle, carVsCar, clamp, lerp, sm, wrap } from './vehicle.js?v=1798392638';
+import { Roads, Traffic, Racer, Path } from './traffic.js?v=1798392638';
+import { FX } from './fx.js?v=1798392638';
+import { Net, cleanName } from './net.js?v=1798392638';
+import { cleanCode } from './link.js?v=1798392638';
+import { Rivals, LOOPS, PARTS, cash, earn, fitted, price, buy, tuned } from './rivals.js?v=1798392638';
+import { Sound } from './audio.js?v=1798392638';
+import { Damage } from './damage.js?v=1798392638';
+import { Airbags } from './airbag.js?v=1798392638';
+import { BigMap } from './bigmap.js?v=1798392638';
+import { Jobs, STORY, PLACES } from './missions.js?v=1798392638';
+import { $, save, store, seg, Input, KEYS, PADKEYS, Dash, MiniMap, clock, nth, fullscreen } from './ui.js?v=1798392638';
 
 const V3 = THREE.Vector3, { sin, cos, abs, min, max, hypot, atan2, PI } = Math, body = document.body;
 const TOTAL = 22430000;       // bytes of models and textures, for an honest loading bar
@@ -55,7 +55,7 @@ class Game {
       this.mode = 'menu'; this.nitro = 1; this.camYaw = PI; this.cp = new V3(); this.cv = new V3(); this.shake = 0; this.camD = 0; this.tm = 0; this.clockT = 0; this.acc = 0; this.pts = 0; this.stats = { drift: 0 }; this.tr.fresh = true; this.showCar(); this.updateMenu(0); st.draw(w, 1 / 60, { blur: 0 }); st.draw(w, 1 / 60, { blur: 0 }); await new Promise(r => setTimeout(r, 30));
     } catch (e) { console.error(e); return this.fail('The city did not finish loading. Check the connection and reload the page.'); }
     $('bar').style.width = '100%'; addEventListener('resize', () => { this.resize(); if (this.scr === 'bigmap') { this.big.size(); this.big.draw(); } }); document.addEventListener('visibilitychange', () => { if (document.hidden && this.scr === 'drive') this.pause(); this.sound.rest(document.hidden); });
-    const wake = () => this.sound.start(); for (const e of ['pointerdown', 'keydown', 'touchend']) addEventListener(e, wake);
+    const wake = () => this.sound.start(); $('mute').onclick = wake; for (const e of ['pointerdown', 'keydown', 'touchend']) addEventListener(e, wake);
     if (window.owlShow) { await window.owlShow; if (window.owlHeard) this.sound.start(); }
     this.last = performance.now(); this.slow = 0; this.warm = 0; requestAnimationFrame((t) => this.loop(t)); this.screen('menu'); const invited = () => { this.from = 'menu'; this.screen('online'); this.who(true); }, inv = this.net.web && (this.net.on || this.net.why === 'join'); if (!save.profile) { this.after = inv ? invited : null; this.profile(true); } else if (inv) invited(); if (window.Arcade) Arcade.onChange(() => { if (this.scr === 'profile') this.accountNote(); });
     if (prev && prev.mode === 'free') { this.free(); this.P.reset(prev.x, prev.z, prev.yaw); } this.ready = true;
@@ -200,7 +200,7 @@ class Game {
 
   // ---------------------------------------------------------------- frame
   loop(t) {
-    if (this.dead) return; requestAnimationFrame((n) => this.loop(n)); const real = min(.25, (t - this.last) / 1000); this.last = t; if (real <= 0) return; const dt = clamp(real, 1 / 240, 1 / 20); this.govern(real, dt); this.input.poll(dt); this.net.tick(dt); if ((this.wt = (this.wt || 0) + real) > .5) { this.wt = 0; this.who(); if (this.scr === 'result' && this.meet && this.over) this.table(); }
+    if (this.dead) return; requestAnimationFrame((n) => this.loop(n)); const real = min(.25, (t - this.last) / 1000); this.last = t; if (real <= 0) return; const dt = clamp(real, 1 / 240, 1 / 20); this.govern(real, dt); this.input.poll(dt); this.net.tick(dt); if ((this.wt = (this.wt || 0) + real) > .5) { this.wt = 0; this.who(); $('mute').hidden = this.sound.ok() || !(this.input.padOn || this.scr === 'drive') || t < 6000; if (this.scr === 'result' && this.meet && this.over) this.table(); }
     this.tune();
     if (this.scr === 'pause' || this.scr === 'bigmap' || (this.scr === 'settings' && this.back === 'pause') || (this.scr === 'online' && this.from === 'pause')) { this.sound.frame({ rpm: 800, load: 0, speed: 0, slip: 0, rain: 0, nitro: false, on: false, surf: 0 }); if (!this.pd || t - this.pd > 250) { this.pd = t; this.st.draw(this.w, 1e-4, { blur: 0 }); } return; }
     if (this.st.cycle && this.st.frame % 12 === 0) { this.fx.setTime(this.st.time); this.dash.put('clock', this.st.time.clock); }
@@ -365,7 +365,7 @@ class Game {
   drawCars(P, dt) {
     this.rivals.update(dt);
     const F = this.fleet, c = this.st.cam, q = this.st.q; c.updateMatrixWorld(); const fr = this.fr ||= new THREE.Frustum(), pv = this.pv ||= new THREE.Matrix4(), sp = this.sp ||= new THREE.Sphere(); fr.setFromProjectionMatrix(pv.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); F.begin(); let n = 0; const t = this.tt ||= new THREE.Matrix4(), e = new THREE.Euler();
-    const go = (o) => { const dx = o.x - c.position.x, dz = o.z - c.position.z, d2 = dx * dx + dz * dz; if (d2 > 260 * 260) return; sp.center.set(o.x, 1, o.z); sp.radius = o.type === 'bus' ? 7 : 4; const vis = fr.intersectsSphere(sp); if (o.parked) o.y = 0; F.add(o, d2, vis, q.lod); if (o.taxi && vis && n < 60) { e.set(0, o.yaw, 0); t.makeRotationFromEuler(e).setPosition(o.x - sin(o.yaw) * .2, (o.y || 0) + 1.44, o.z - cos(o.yaw) * .2); this.taxi.setMatrixAt(n++, t); } };
+    const go = (o) => { const dx = o.x - c.position.x, dz = o.z - c.position.z, d2 = dx * dx + dz * dz; if (d2 > 260 * 260) return; if (o.parked) o.y = 0; sp.center.set(o.x, (o.y || 0) + 1, o.z); sp.radius = o.type === 'bus' ? 7.5 : 4; const vis = fr.intersectsSphere(sp); F.add(o, d2, vis, q.lod); if (o.taxi && vis && n < 60) { e.set(0, o.yaw, 0); t.makeRotationFromEuler(e).setPosition(o.x - sin(o.yaw) * .2, (o.y || 0) + 1.44, o.z - cos(o.yaw) * .2); this.taxi.setMatrixAt(n++, t); } };
     for (const o of this.tr.cars) go(o); for (const o of this.city || []) go(o); for (const o of this.tr.parked) go(o); const N = U.uNight.value > .3 ? 1 : 0; const show = this.mode === 'menu' || this.mode === 'garage'; for (const g of [...this.net.driving.map(o => o.car), ...this.aiGhosts()]) { const b = g.b; if (show && hypot(b.x - P.x, b.z - P.z) < 7) continue; b.lamp[0] = N; b.lamp[1] = N * .6; b.lamp[2] = b.f & 8 ? 1 : 0; b.lamp[3] = b.f & 16 ? 1 : 0; go(b); } this.net.labels(c, innerWidth, innerHeight); for (const r of this.racers || []) { const v = r.v; r.lamp[0] = N; r.lamp[1] = N * .6; go({ type: r.type, x: v.x, y: v.y, z: v.z, yaw: v.yaw, pitch: v.gp + v.pitch, roll: v.gr + v.roll, col: r.col, lamp: r.lamp, spin: v.spin[0], steer: v.steer, key: r }); }
     F.end(); this.taxi.count = n; this.taxi.visible = n > 0; if (n) this.taxi.instanceMatrix.needsUpdate = true;
   }

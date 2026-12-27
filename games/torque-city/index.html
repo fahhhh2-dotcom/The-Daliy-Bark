@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#0d0e10">
 <link rel="icon" href="../icon-192.png"><link rel="apple-touch-icon" href="../icon-180.png">
 <meta property="og:title" content="Torque City"><meta property="og:description" content="Race, drift and explore a realistic 3D city: story missions, police chases, rivals, and free drive with friends."><meta property="og:type" content="website"><meta property="og:image" content="https://thedailybark.dog/games/torque-city/cover.jpg"><meta name="twitter:card" content="summary_large_image">
-<script>window.ARCADE_NO_BACK = true; window.TQV = "7e72e070"; window.TQB = "1798392015";</script>
+<script>window.ARCADE_NO_BACK = true; window.TQV = "77fff061"; window.TQB = "1798392638";</script>
 <script src="../account.js"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -33,6 +33,7 @@ body[data-screen=load] #load,body[data-screen=pick] #pick,body[data-screen=story
 </style>
 </head>
 <body data-screen="load">
+<button id="mute" hidden>Sound is off. Click here, or press a key on the keyboard.</button>
 <canvas id="view" aria-label="Game view"></canvas>
 
 <style>
@@ -111,6 +112,7 @@ body.pad .parts button:focus:not(:disabled){background:var(--ink);color:#111;out
 .seg button[aria-pressed=true]{background:var(--ink);color:#111}
 .keys{color:var(--dim);font-size:17px}
 .acts .first{color:#ffc62e}.acts .first:hover,.acts .first:focus-visible{color:#111}.new{background:#ffc62e;color:#1b1400}.new[hidden]{display:none}.me{display:flex;align-items:center;gap:10px}.me i{width:14px;height:14px;border-radius:50%;background:#fff;flex:none}
+#mute{position:fixed;left:50%;top:calc(18px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:60;background:#ffc62e;color:#1a1400;border:0;padding:11px 20px;font:600 20px/1.15 inherit;font-family:inherit;border-radius:3px;cursor:pointer}#mute[hidden]{display:none}
 .soft{background:#ffc62e;color:#1a1400;padding:10px 14px;font-size:18px;max-width:62ch;align-self:flex-start}.soft b{font-weight:700}.soft[hidden]{display:none}
 .keys b{color:var(--ink);font-weight:600}
 body.touch:not(.pad) #menu .keys{display:none}
@@ -383,6 +385,6 @@ body.touch #clock{left:calc(14px + var(--sl));width:112px;bottom:auto;top:calc(1
 </div>
 
 <script type="importmap">{"imports":{"three":"./js/lib/three.module.min.js","three/addons/":"./js/lib/"}}</script>
-<script type="module" src="js/main.js?v=1798392015"></script>
+<script type="module" src="js/main.js?v=1798392638"></script>
 </body>
 </html>
