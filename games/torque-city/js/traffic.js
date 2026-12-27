@@ -1,6 +1,6 @@
 // Roads as data: lanes, city traffic that follows lights and keeps its distance, and the rival racers.
-import { Vehicle, clamp, lerp, sm, wrap } from './vehicle.js?v=1798394301';
-import { SPECS } from './cars.js?v=1798394301';
+import { Vehicle, clamp, lerp, sm, wrap } from './vehicle.js?v=1798395687';
+import { SPECS } from './cars.js?v=1798395687';
 const { hypot, atan2, sin, cos, min, max, abs, PI } = Math;
 
 export class Path {            // polyline with arc length
