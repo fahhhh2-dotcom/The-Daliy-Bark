@@ -27,7 +27,8 @@ export class Vehicle {
     const grounded = this.y <= gy + .04;
     if (grounded) {
       const rise = (gy - this.y) / dt; if (this.air && this.vy < -3) { this.vh = this.vy * .5; this.land = min(1, -this.vy / 12); }
-      this.vy = clamp(max(rise, this.air ? 0 : -1), -1, 14); if (gy - this.y > .012 && rise > 14) this.vy = 14; this.y = max(gy, this.y - max(1, 1.6 + v * sin(max(0, vf < 0 ? -this.gp : this.gp)) * 1.25) * dt); if (this.y < gy) this.y = gy;      // stays on the road downhill, still flies off sharp crests this.air = 0; this.airT = 0;
+      this.vy = clamp(max(rise, this.air ? 0 : -1), -1, 14); if (gy - this.y > .012 && rise > 14) this.vy = 14; this.y = max(gy, this.y - max(1, 1.6 + v * sin(max(0, vf < 0 ? -this.gp : this.gp)) * 1.25) * dt); if (this.y < gy) this.y = gy;      // stays on the road downhill, still flies off sharp crests
+      this.air = 0; this.airT = 0;
       const k = 1 - exp(-dt * 16); this.gp += (gpT - this.gp) * k; this.gr += (grT - this.gr) * k; this.vyKeep = lerp(this.vyKeep || 0, v * -sin(gpT) * sign(vf || 1), k);
     } else { if (!this.air) { this.vy = max(this.vy > 0 ? min(this.vy, this.vyKeep || 0) : 0, this.vyKeep || 0); } this.air = 1; this.airT += dt; this.vy -= G * 1.45 * dt; this.y += this.vy * dt; if (this.y < gy) this.y = gy; this.gp += (clamp(-atan2(this.vy, max(v, 8)) * .8, -.5, .5) - this.gp) * min(1, dt * 1.6); this.gr *= 1 - dt; }
     // ---- grip
