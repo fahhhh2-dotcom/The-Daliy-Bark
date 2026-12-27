@@ -1,17 +1,17 @@
 // Story missions, jobs around the city, the police, hidden coins, speed cameras and daily challenges.
 import * as THREE from 'three';
-import { U, LAYER, lit } from './gfx.js?v=1798398981';
-import { S, trim } from './materials.js?v=1798398981';
-import { gather, mergeParts, DEPTH } from './world.js?v=1798398981';
-import { person, loadCar } from './cars.js?v=1798398981';
-import { ACTS, Actor, Ring, Twister } from './acts.js?v=1798398981';
-import { STORY, CAST } from './story.js?v=1798398981';
-export { STORY } from './story.js?v=1798398981';
-import { Vehicle, clamp, lerp, sm, wrap } from './vehicle.js?v=1798398981';
-import { Racer, Path } from './traffic.js?v=1798398981';
-import { JUMPS } from './land.js?v=1798398981';
-import { save, store, $, clock } from './ui.js?v=1798398981';
-import { cash, earn } from './rivals.js?v=1798398981';
+import { U, LAYER, lit } from './gfx.js?v=1798400105';
+import { S, trim } from './materials.js?v=1798400105';
+import { gather, mergeParts, DEPTH } from './world.js?v=1798400105';
+import { person, loadCar } from './cars.js?v=1798400105';
+import { ACTS, Actor, Ring, Twister } from './acts.js?v=1798400105';
+import { STORY, CAST } from './story.js?v=1798400105';
+export { STORY } from './story.js?v=1798400105';
+import { Vehicle, clamp, lerp, sm, wrap } from './vehicle.js?v=1798400105';
+import { Racer, Path } from './traffic.js?v=1798400105';
+import { JUMPS } from './land.js?v=1798400105';
+import { save, store, $, clock } from './ui.js?v=1798400105';
+import { cash, earn } from './rivals.js?v=1798400105';
 const { sin, cos, abs, min, max, hypot, atan2, PI, round, ceil, random } = Math, V3 = THREE.Vector3, MPH = 2.23694;
 
 // ---------------------------------------------------------------- people and places
@@ -23,7 +23,9 @@ export const PLACES = {
   farm: ['Red Barn Farm', 172, 1218], village: ['Willow Village', 452, 1100], mill: ['the Old Windmill', 66, 1206], light: ['the Lighthouse', 690, 1236], field: ['the Airfield', 414, 1850], peak: ['Owl Mountain', -436, 1812], beach: ['the Beach Huts', -660, 1078], wind: ['the Wind Farm', 604, 1560], cabin: ['the Lake Cabins', -110, 1590], beachroad: ['the Beach Road', -424, 1150],
 };
 export const COUNTRY = (k) => PLACES[k][2] > 430;
-const COINS = [[-312, -126], [364, 344], [324, -312], [-148, 350], [82, 14], [370, 30], [108, 348], [-150, 94], [-370, 294], [-184, -316], [186, -162], [-82, -94], [220, 168], [-370, -304], [70, 196], [226, 20], [-22, 96], [-20, 350], [234, 348], [34, -92]];
+const COINS = [[-312, -126], [364, 344], [324, -312], [-148, 350], [82, 14], [370, 30], [108, 348], [-150, 94], [-370, 294], [-184, -316], [186, -162], [-82, -94], [220, 168], [-370, -304], [70, 196], [226, 20], [-22, 96], [-20, 350], [234, 348], [34, -92],
+  // in the hills
+  [-170, 1138], [30, 1152], [508, 1112], [778, 1248], [482, 1492], [550, 1632], [530, 2056], [762, 2010], [438, 2038], [30, 1744], [-452, 1792], [-429, 1841], [-705, 1062], [146, 892], [88, 1130], [60, 1310], [-8, 1528], [-628, 1540], [-195, 640], [172, 600]];
 const CAMS = [[0, -320], [375, -190], [-375, -60], [150, 340], [-101, -55], [101, -55], [-266, 190], [284, 120]];
 
 // ---------------------------------------------------------------- the story
@@ -139,7 +141,7 @@ export class Jobs {
   join(o) { this.cast.push(o); return o; }
   /** Drive another car for a while. */
   swap(car) {
-    const g = this.g; if (car) { if (save.car === car) return; this.was = save.was = save.car; save.car = car; } else { if (!this.was) return; save.car = this.was; this.was = null; delete save.was; } this.duty = car === 'police'; this.busyCar = true; const n = save.car; loadCar(g.L, n).then(() => save.car === n && g.setCar(n)).catch((e) => console.error(e)).then(() => { this.busyCar = false; g.camSnap = true; });
+    const g = this.g; if (car) { if (save.car === car) { this.duty = car === 'police'; return; } this.was = save.was = save.car; save.car = car; } else { if (!this.was) return; save.car = this.was; this.was = null; delete save.was; } this.duty = car === 'police'; this.busyCar = true; const n = save.car; loadCar(g.L, n).then(() => save.car === n && g.setCar(n)).catch((e) => console.error(e)).then(() => { this.busyCar = false; g.camSnap = true; });
   }
   /** Weather and time of day for a mission, or back to what you picked. */
   sky(n) { const g = this.g; if (n) { this.skyIs = n; g.st.setTime(n, g.w); g.fx.setTime(g.st.time); $('clock').hidden = true; } else if (this.skyIs) { this.skyIs = null; g.time(save.time); } }
@@ -242,7 +244,7 @@ stranger(pose = 'N_hail') { const i = random() * 8 | 0, c = [[.40, .05, .05], [.
   done(win) {
     const g = this.g, m = this.m, D = this.def; if (g.over) return; g.over = true; this.quiet(); this.target(null); $('way').hidden = true; m.win = win; const t = m.t, st = win ? (D.time ? 1 + (t < D.time[1] ? 1 : 0) + (t < D.time[0] ? 1 : 0) : 3) : 0; m.stars = st; let pay = 0;
     if (win) { const i = STORY.indexOf(D), old = i >= 0 ? (save.stars ||= {})[D.id] || 0 : 0; pay = i >= 0 ? (old ? round(D.pay * .25 / 10) * 10 : D.pay) + max(0, st - max(1, old)) * 100 : round((D.pay + (D.tip ? D.tip(t) : 0)) / 5) * 5; earn(pay); if (i >= 0) { save.stars[D.id] = max(old, st); if ((save.story || 0) <= i) save.story = i + 1; this.did('story', 1); } if (D.kind) this.did(D.kind, 1); if (D.won) D.won(); m.up = this.xp(i >= 0 ? 150 + st * 60 : 70); store(); g.sound.win(); g.dash.msg(i >= 0 ? 'Mission complete' : 'Job done', 2); if (D.end) this.say(D.end[0], D.end[1], .3); } else { g.sound.beep(false); g.dash.msg(this.why || 'Mission failed', 2); }
-    setTimeout(() => { if (!g.over || g.mode !== 'job' || this.m !== m) return; const story = STORY.includes(D); $('e-big').textContent = win ? '★'.repeat(st) + '☆'.repeat(3 - st) : 'Failed'; $('e-title').textContent = D.n; $('e-sub').textContent = win ? (story ? st < 3 ? `Your time: ${clock(t).slice(0, -1)}. Three stars under ${clock(D.time[0]).slice(0, -3)}.` : `Your time: ${clock(t).slice(0, -1)}. Perfect run!` : `Time: ${clock(t).slice(0, -1)}`) : this.cp && this.cp.d === D ? `${this.why}. You can go on from this part.` : this.why || ''; $('e-cash').textContent = pay ? '+' + cash(pay) : ''; const L = this.level(); $('e-list').replaceChildren(...(win ? [['Driver level', L.n + (m.up ? ', new!' : '')], ['Next level', `${L.have} of ${L.need}`], ...(story ? [['Story', `${save.story || 0} of ${STORY.length}`]] : [])] : []).map(([a, b]) => { const d = document.createElement('div'); d.style.gridTemplateColumns = '1fr auto'; for (const x of [a, b]) { const s = document.createElement('span'); s.textContent = x; d.append(s); } return d; })); $('e-menu').textContent = 'Keep driving'; m.nxt = win && story && (save.story || 0) < STORY.length ? this.next : null; $('e-again').textContent = win ? m.nxt ? 'Next mission' : 'Do it again' : 'Try again'; g.screen('result'); }, win ? 3400 : 2100);
+    setTimeout(() => { if (!g.over || g.mode !== 'job' || this.m !== m) return; const story = STORY.includes(D); $('e-big').textContent = win ? '★'.repeat(st) + '☆'.repeat(3 - st) : 'Failed'; $('e-title').textContent = D.n; $('e-sub').textContent = win ? (story ? st < 3 ? `Your time: ${clock(t).slice(0, -1)}. Three stars under ${clock(D.time[0]).slice(0, -3)}.` : `Your time: ${clock(t).slice(0, -1)}. Perfect run!` : `Time: ${clock(t).slice(0, -1)}`) : this.cp && this.cp.d === D ? `${this.why}. You can go on from this part.` : this.why || ''; if (win && D.last) $('e-sub').textContent = 'The police car is yours now. You can find it in the garage.'; $('e-cash').textContent = pay ? '+' + cash(pay) : ''; const L = this.level(); $('e-list').replaceChildren(...(win ? [['Driver level', L.n + (m.up ? ', new!' : '')], ['Next level', `${L.have} of ${L.need}`], ...(story ? [['Story', `${save.story || 0} of ${STORY.length}`]] : [])] : []).map(([a, b]) => { const d = document.createElement('div'); d.style.gridTemplateColumns = '1fr auto'; for (const x of [a, b]) { const s = document.createElement('span'); s.textContent = x; d.append(s); } return d; })); $('e-menu').textContent = 'Keep driving'; m.nxt = win && story && (save.story || 0) < STORY.length ? this.next : null; $('e-again').textContent = win ? m.nxt ? 'Next mission' : 'Do it again' : 'Try again'; g.screen('result'); }, win ? 3400 : 2100);
   }
   again() { const m = this.m, D = this.def; if (m && m.nxt) this.start(m.nxt); else if (D) this.start(D.make ? D.make() : D, true, m && !m.win && this.g.over && this.cp && this.cp.d === D ? this.cp : null); else this.g.free(); }
   /** Two places side by side on the road you are on. */
@@ -298,7 +300,7 @@ stranger(pose = 'N_hail') { const i = random() * 8 | 0, c = [[.40, .05, .05], [.
     const g = this.g, P = g.P, t = U.uTime.value, free = g.mode === 'free'; for (const f of this.list) f.update(dt); for (const o of this.cast) if (o.update) o.update(dt); if (this.duty && !this.hot) { const P2 = this.g.P; g.sound.siren(.75, this.m && this.m.s && this.m.s.do === 'ram' ? 1 : 0, 1); this.blues(P2); } else if (this.wasDuty) g.sound.siren(0); this.wasDuty = this.duty && !this.hot; this.talk(dt); if (this.hot || this.cops.length) this.lights(); for (const c of this.cops) if (c.hp <= 0 && random() < dt * 16) g.fx.tyreSmoke(c.v.x + sin(c.v.yaw) * 1.6, c.v.y + .9, c.v.z + cos(c.v.yaw) * 1.6, 0, 0, .7, 0);
     const arrow = (k, S, y = 4.1) => { k.arrow.position.y = y + sin(t * 2.4) * .22; k.arrow.rotation.set(-PI / 2, t * 1.6, 0); }; if (this.goalMark.visible) arrow(this.goalMark, this.goal);
     for (const p of this.posts) { p.f.on !== free && (free ? p.f.stand(p.S) : p.f.hide()); p.f.update(dt); p.k.visible = free && hypot(p.S.cx - P.x, p.S.cz - P.z) < 260; if (p.k.visible) { p.k.position.set(p.S.cx, g.w.height(p.S.cx, p.S.cz) + .03, p.S.cz); p.k.rotation.y = p.S.yaw; arrow(p.k); } }
-    for (const h of this.hail) h.f.update(dt); for (const c of this.coins) { const got = (save.coins ||= []).includes(c.i), near = !got && (free || g.mode === 'job') && hypot(c.x - P.x, c.z - P.z) < 150; c.m.visible = near; if (near) { c.m.position.set(c.x, g.w.height(c.x, c.z) + .45 + sin(t * 2 + c.i) * .10, c.z); c.m.rotation.y = t * 2.2 + c.i; if (hypot(c.x - P.x, c.z - P.z) < 2.6 && P.y < 2.4) this.coin(c); } }
+    for (const h of this.hail) h.f.update(dt); for (const c of this.coins) { const got = (save.coins ||= []).includes(c.i), near = !got && (free || g.mode === 'job') && hypot(c.x - P.x, c.z - P.z) < 150; c.m.visible = near; if (near) { c.m.position.set(c.x, g.w.height(c.x, c.z) + .45 + sin(t * 2 + c.i) * .10, c.z); c.m.rotation.y = t * 2.2 + c.i; if (hypot(c.x - P.x, c.z - P.z) < 2.6 && P.y - g.w.height(c.x, c.z) < 2.4) this.coin(c); } }
     if (this.things) for (const o of this.things) if (o.kind === 'get') { o.o.position.y = o.y + .12 + sin(t * 3 + o.x) * .08; o.o.rotation.y += dt * 1.1; }
     this.miles = (this.miles || 0) + P.speed * dt; if (this.miles > 160.9) { this.miles = 0; this.did('miles', .1); } if (P.speed * MPH > 120) { if (!this.was120) { this.was120 = true; this.did('fast', 1); } } else if (P.speed * MPH < 90) this.was120 = false;
   }

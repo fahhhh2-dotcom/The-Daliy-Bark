@@ -376,6 +376,7 @@ export class Post {
       void main() { vec2 v = s.xy - vUv; float a = fract( 52.98 * fract( dot( gl_FragCoord.xy, vec2( .0671, .00584 ) ) ) ); vec3 c = vec3( 0. ); float w = 1., W = 0.;
         for ( int i = 0; i < 26; i ++ ) { vec2 u = vUv + v * ( float( i ) + a ) / 26. * .92; float k = step( .99999, texture2D( d, u ).r ); vec2 q = ( u - s.xy ) * vec2( asp, 1. ); c += min( texture2D( t, u ).rgb, vec3( 3. ) ) * k * exp( - dot( q, q ) * 9. ) * w; W += w; w *= .955; }
         gl_FragColor = vec4( c / W * s.z, 1. ); }`, { t: { value: null }, d: { value: null }, s: { value: new V3() }, asp: { value: 1 } });
+    this.rayB = fsq('varying vec2 vUv; uniform sampler2D t; uniform vec2 px; void main() { vec3 c = vec3( 0. ); for ( int y = 0; y < 3; y ++ ) for ( int x = 0; x < 3; x ++ ) c += texture2D( t, vUv + ( vec2( x, y ) - 1. ) * 1.5 * px ).rgb; gl_FragColor = vec4( c / 9., 1. ); }', { t: { value: null }, px: { value: new THREE.Vector2() } });
     this.adM = fsq(`varying vec2 vUv; uniform sampler2D t, o; uniform float k; ${LUM} void main() { float s = 0.; for ( int y = 0; y < 5; y ++ ) for ( int x = 0; x < 7; x ++ ) s += log( .02 + min( lum( texture2D( t, vec2( .14 + .12 * float( x ), .18 + .15 * float( y ) ) ).rgb ), 12. ) ); s = exp( s / 35. ); float p = texture2D( o, vec2( .5 ) ).r; gl_FragColor = vec4( p <= 0. ? s : mix( p, s, k ), 0., 0., 1. ); }`, { t: { value: null }, o: { value: null }, k: { value: .03 } });
     // Every frame is drawn a fraction of a pixel to the side and folded into the frames before it. Edges, leaves and thin
     // lines come out smooth, and a frame drawn at a lower resolution still fills every pixel of the screen.
@@ -428,7 +429,7 @@ export class Post {
         #endif
         c += texture2D( bl, uv ).rgb * a.y;
         #ifdef USE_RAYS
-          c += texture2D( ry, uv ).rgb;
+          { vec2 q = 1. / vec2( textureSize( ry, 0 ) ); c += .25 * ( texture2D( ry, uv + q ).rgb + texture2D( ry, uv - q ).rgb + texture2D( ry, uv + vec2( q.x, - q.y ) ).rgb + texture2D( ry, uv + vec2( - q.x, q.y ) ).rgb ); }      // over four by four, or the pattern of the samples shows on dark things
         #endif
         float A = texture2D( ad, vec2( .5 ) ).r; float ex = a.x * clamp( pow( a.z / max( A, .001 ), .55 ), .62, 1.9 ); c *= ex;
         c *= 1. - g.x * smoothstep( .10, .62, ed );
@@ -446,13 +447,13 @@ export class Post {
   }
   /** w, h: what the scene is drawn at. W, H: what reaches the screen. */
   size(w, h, o, W = w, H = h) {
-    Object.assign(this.opt, o); for (const t of [this.main, this.ao1, this.ao2, this.ray, this.ldr, ...(this.hist || []), ...(this.b || []), ...(this.u || [])]) t && t.dispose();
+    Object.assign(this.opt, o); for (const t of [this.main, this.ao1, this.ao2, this.ray, this.ray2, this.ldr, ...(this.hist || []), ...(this.b || []), ...(this.u || [])]) t && t.dispose();
     this.w = w; this.h = h; this.W = W; this.H = H; const d = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
     this.main = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: this.opt.samples, depthTexture: d, depthBuffer: true, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
     this.hist = [rt(W, H), rt(W, H)]; this.hi = 0;
     this.b = []; this.u = []; let bw = w, bh = h; for (let i = 0; i < this.opt.bloom; i++) { bw = Math.max(2, bw >> 1); bh = Math.max(2, bh >> 1); this.b.push(rt(bw, bh)); if (i < this.opt.bloom - 1) this.u.push(rt(bw, bh)); }
     const hw = w >> 1, hh = h >> 1; if (this.opt.ao) { this.ao1 = rt(hw, hh, { type: THREE.UnsignedByteType }); this.ao2 = rt(hw, hh, { type: THREE.UnsignedByteType }); } else this.ao1 = this.ao2 = null;
-    this.ray = this.opt.rays ? rt(w >> 2, h >> 2) : null; this.ldr = rt(W, H, { type: THREE.UnsignedByteType });
+    this.ray = this.opt.rays ? rt(w >> 2, h >> 2) : null; this.ray2 = this.opt.rays ? rt(w >> 2, h >> 2) : null; this.ldr = rt(W, H, { type: THREE.UnsignedByteType });
     const f = this.fin, k = this.opt.blur + '/' + this.opt.rays; if (k !== this.finK) { this.finK = k; f.defines = { BLUR_N: this.opt.blur }; if (this.opt.rays) f.defines.USE_RAYS = 1; f.needsUpdate = true; } f.uniforms.px.value.set(1 / W, 1 / H); if (!!this.opt.lite !== !!this.taa.defines.LITE) { this.taa.defines = this.opt.lite ? { LITE: 1 } : {}; this.taa.needsUpdate = true; }
     this.taa.uniforms.px.value.set(1 / w, 1 / h, w, h); this.taa.uniforms.PX.value.set(1 / W, 1 / H, W, H); this.fx.uniforms.px.value.set(1 / W, 1 / H); this.fx.uniforms.k.value = w < W * .95 ? .95 : .75; this.first = true;
   }
@@ -473,7 +474,7 @@ export class Post {
     this.b.forEach((t, i) => { dn.t.value = src; dn.px.value.set(1 / pw, 1 / ph); dn.first.value = i === 0 ? 1 : 0; pass(r, this.down, t); src = t.texture; pw = t.width; ph = t.height; });
     const up = this.up.uniforms; for (let i = this.b.length - 2; i >= 0; i--) { up.t.value = src; up.b.value = this.b[i].texture; up.px.value.set(1 / pw, 1 / ph); pass(r, this.up, this.u[i]); src = this.u[i].texture; pw = this.u[i].width; ph = this.u[i].height; }
     f.bl.value = src;
-    if (this.opt.rays) { const q = this.rayM.uniforms; q.t.value = m.texture; q.d.value = D; q.s.value.copy(sunScreen); q.asp.value = this.w / this.h; pass(r, this.rayM, this.ray); f.ry.value = this.ray.texture; }
+    if (this.opt.rays) { const q = this.rayM.uniforms; q.t.value = m.texture; q.d.value = D; q.s.value.copy(sunScreen); q.asp.value = this.w / this.h; pass(r, this.rayM, this.ray); this.rayB.uniforms.t.value = this.ray.texture; this.rayB.uniforms.px.value.set(1 / this.ray.width, 1 / this.ray.height); pass(r, this.rayB, this.ray2); f.ry.value = this.ray2.texture; }
     const A = this.adM.uniforms, o = this.ad[this.adI], n = this.ad[1 - this.adI]; A.t.value = now.texture; A.o.value = o.texture; A.k.value = this.first ? 1 : 1 - Math.exp(-dt * 1.6); pass(r, this.adM, n); this.adI = 1 - this.adI; f.ad.value = n.texture;
     f.turn.value = (this.n % 8) * .61803; f.t.value = now.texture; f.d.value = D; f.rp.value.copy(a4.rp.value); f.jit.value.set(this.jit[0] / this.w, this.jit[1] / this.h); pass(r, this.fin, this.ldr); this.fx.uniforms.t.value = this.ldr.texture; pass(r, this.fx, out);
     this.prevVP.copy(vp); this.first = false; cam.projectionMatrix.copy(this.plain); cam.projectionMatrixInverse.copy(this.plain).invert();

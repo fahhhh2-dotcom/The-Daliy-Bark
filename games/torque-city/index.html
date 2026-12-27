@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#0d0e10">
 <link rel="icon" href="../icon-192.png"><link rel="apple-touch-icon" href="../icon-180.png">
 <meta property="og:title" content="Torque City"><meta property="og:description" content="Race, drift and explore a realistic 3D city: story missions, police chases, rivals, and free drive with friends."><meta property="og:type" content="website"><meta property="og:image" content="https://thedailybark.dog/games/torque-city/cover.jpg"><meta name="twitter:card" content="summary_large_image">
-<script>window.ARCADE_NO_BACK = true; window.TQV = "3525ac95"; window.TQB = "1798398981";</script>
+<script>window.ARCADE_NO_BACK = true; window.TQV = "3525ac95"; window.TQB = "1798400105";</script>
 <script src="../account.js"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -28,7 +28,7 @@ h1,h2,p{margin:0}
 .btn.go{background:var(--red);color:#fff}
 .btn.go:hover{background:#ff4a41;color:#fff}
 .screen{position:fixed;inset:0;display:none;padding:calc(28px + var(--st)) calc(clamp(18px,4vw,64px) + var(--sr)) calc(28px + var(--sb)) calc(clamp(18px,4vw,64px) + var(--sl))}
-body[data-screen=load] #load,body[data-screen=pick] #pick,body[data-screen=story] #story,body[data-screen=profile] #profile,body[data-screen=menu] #menu,body[data-screen=garage] #garage,body[data-screen=race] #race,body[data-screen=settings] #settings,body[data-screen=pause] #pause,body[data-screen=bigmap] #bigmap,body[data-screen=result] #result,body[data-screen=online] #online{display:flex}
+body[data-screen=load] #load,body[data-screen=pick] #pick,body[data-screen=story] #story,body[data-screen=profile] #profile,body[data-screen=menu] #menu,body[data-screen=garage] #garage,body[data-screen=race] #race,body[data-screen=settings] #settings,body[data-screen=pause] #pause,body[data-screen=bigmap] #bigmap,body[data-screen=news] #news,body[data-screen=photo] #photo,body[data-screen=result] #result,body[data-screen=online] #online{display:flex}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -120,9 +120,9 @@ body.touch:not(.pad) #menu .keys{display:none}
 @media(max-height:460px){.logo{font-size:44px}.acts button{font-size:22px;padding:5px 14px}.seg button{min-height:40px}}
 </style>
 <section class="screen" id="menu">
-  <div class="head"><h1 class="logo">Torque City</h1><div class="corner"><a class="btn link" href="../">Arcade</a><button class="btn new" id="m-new" hidden>New version, tap to reload</button><button class="btn me" id="m-me"><i></i><span></span></button><button class="btn" id="m-full">Full screen</button></div></div>
+  <div class="head"><h1 class="logo">Torque City</h1><div class="corner"><a class="btn link" href="../">Arcade</a><button class="btn new" id="m-new" hidden>New version, tap to reload</button><button class="btn" id="m-news">What's new<i id="m-dot" hidden></i></button><button class="btn me" id="m-me"><i></i><span></span></button><button class="btn" id="m-full">Full screen</button></div></div>
   <nav class="acts">
-    <button id="m-story" class="first">Story <small id="m-st">12 missions</small></button>
+    <button id="m-story" class="first">Story <small id="m-st">20 missions</small></button>
     <button id="m-free">Free drive <small>Alone or with friends</small></button>
     <button id="m-race">Street race <small>Five rivals, three circuits</small></button>
     <button id="m-rush">Checkpoint rush <small>Beat the clock</small></button>
@@ -282,9 +282,28 @@ body.touch:not(.pad) .help,body.touch .desk{display:none}
   <div class="row" style="justify-content:space-between"><div class="end" style="margin-left:auto"><button class="btn" id="o-back">Back</button><button class="btn" id="o-race">Start a race</button><button class="btn go" id="o-drive">Drive together</button></div></div>
 </div></section>
 
+<style>
+#m-news{position:relative}#m-dot{position:absolute;right:-5px;top:-5px;width:14px;height:14px;border-radius:50%;background:#ffc62e}
+#news .panel{width:min(760px,100%)}#n-list{overflow-y:auto;max-height:min(56vh,560px);display:grid;gap:14px;padding-right:14px;scrollbar-width:thin}#n-list h3{margin:0;font-size:19px;font-weight:600;color:#ffc62e}#n-list h3:not(:first-child){margin-top:10px}#n-list p{color:var(--dim);font-size:19px;line-height:1.3;max-width:62ch}#n-list b{display:block;color:var(--ink);font-size:24px;line-height:1.15;font-weight:700}
+#photo{padding:0;touch-action:none;cursor:grab;flex-direction:column;justify-content:flex-end;align-items:center}#photo.hold{cursor:grabbing}
+#ph-bar{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:center;background:rgba(13,14,16,.84);padding:12px 18px;margin:0 16px calc(18px + var(--sb));cursor:default;max-width:calc(100% - 32px)}#ph-bar label{display:flex;align-items:center;gap:10px;font-weight:600}#ph-bar input{width:120px;accent-color:#ffc62e}#ph-bar .seg{background:none;padding:0}
+#ph-tip{position:absolute;left:16px;right:16px;top:calc(18px + var(--st));text-align:center;font-weight:600;text-shadow:0 1px 5px #000,0 0 14px rgba(0,0,0,.7);pointer-events:none}
+#ph-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}#ph-flash.on{animation:fl .45s ease-out}
+#ph-pic{position:absolute;right:calc(20px + var(--sr));top:calc(54px + var(--st));width:min(250px,30vw);border:5px solid #f4f3ef;pointer-events:none;opacity:0}#ph-pic.on{animation:pic 4.5s both}@keyframes pic{0%{opacity:0;transform:scale(1.25)}7%,86%{opacity:1;transform:none}100%{opacity:0}}
+</style>
+<section class="screen" id="news"><div class="panel">
+  <h2>What's new</h2>
+  <div id="n-list" tabindex="0"></div>
+  <div class="end"><button class="btn go" id="n-ok">Back</button></div>
+</div></section>
+<section class="screen" id="photo">
+  <p id="ph-tip"></p><div id="ph-flash"></div><img id="ph-pic" alt="Your last picture" hidden>
+  <div id="ph-bar"><label>Zoom <input type="range" id="ph-zoom" min="0" max="100" value="42"></label><label>Tilt <input type="range" id="ph-tilt" min="-25" max="25" value="0"></label><div class="seg" id="ph-time" role="group" aria-label="Time of day"></div><button class="btn" id="ph-back">Back</button><button class="btn go" id="ph-go">Take a picture</button></div>
+</section>
+
 <section class="screen" id="pause"><div class="panel" style="width:min(380px,100%)">
   <h2>Paused</h2>
-  <nav class="acts" style="width:100%"><button id="p-resume">Keep driving</button><button id="p-map">Map</button><button id="p-restart">Start again</button><button id="p-quit" hidden>Quit mission</button><button id="p-mates">Friends</button><button id="p-set">Settings</button><button id="p-menu">Main menu</button></nav>
+  <nav class="acts" style="width:100%"><button id="p-resume">Keep driving</button><button id="p-map">Map</button><button id="p-photo">Photo mode</button><button id="p-restart">Start again</button><button id="p-quit" hidden>Quit mission</button><button id="p-mates">Friends</button><button id="p-set">Settings</button><button id="p-menu">Main menu</button></nav>
   <p id="p-hint" style="color:var(--dim)" hidden></p>
 </div></section>
 
@@ -390,6 +409,6 @@ body.touch #clock{left:calc(14px + var(--sl));width:112px;bottom:auto;top:calc(1
 </div>
 
 <script type="importmap">{"imports":{"three":"./js/lib/three.module.min.js","three/addons/":"./js/lib/"}}</script>
-<script type="module" src="js/main.js?v=1798398981"></script>
+<script type="module" src="js/main.js?v=1798400105"></script>
 </body>
 </html>
