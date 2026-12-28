@@ -1,10 +1,10 @@
 // Playing together. Everyone who has the page open shares the city: each page sends its own car about twenty times a second
 // and replays everybody else a moment late, so they move smoothly. Whatever arrives is checked before it is used.
 import * as THREE from 'three';
-import { save, store, $ } from './ui.js?v=1798402255';
-import { SPECS } from './cars.js?v=1798402255';
-import { PALETTE } from './traffic.js?v=1798402255';
-import { enter, newCode, cleanCode } from './link.js?v=1798402255';
+import { save, store, $ } from './ui.js?v=1798495156';
+import { SPECS } from './cars.js?v=1798495156';
+import { PALETTE } from './traffic.js?v=1798495156';
+import { enter, newCode, cleanCode } from './link.js?v=1798495156';
 const { sin, cos, min, max, abs, hypot, floor, round, PI } = Math, clamp = (v, a, b) => v < a ? a : v > b ? b : v, wrap = (a) => { while (a > PI) a -= 2 * PI; while (a < -PI) a += 2 * PI; return a; };
 const CARS = ['gt', 'super', 'muscle', 'truck', 'bike', 'police'], CITY = ['sedan', 'hatch', 'suv', 'van', 'bus'], num = (v, a, b, d = 0) => typeof v === 'number' && isFinite(v) ? clamp(v, a, b) : d;
 const FIRST = ['Lucky', 'Turbo', 'Rapid', 'Copper', 'Midnight', 'Silver', 'Sunny', 'Electric', 'Sly', 'Dusty', 'Royal', 'Wild'], LAST = ['Fox', 'Otter', 'Lynx', 'Heron', 'Moose', 'Gecko', 'Badger', 'Raven', 'Tiger', 'Panda', 'Koala', 'Bison'], pick = (a) => a[floor(Math.random() * a.length)];

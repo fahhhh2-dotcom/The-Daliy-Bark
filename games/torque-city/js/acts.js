@@ -1,10 +1,10 @@
 // What you do in the story besides driving from A to B: sheep, a tornado, a balloon, riddles, a plane, a police car and more.
 // Every act has go (set it up) and tick (every frame). tick returns true when it is done, or a sentence when it went wrong.
 import * as THREE from 'three';
-import { U, LAYER, lit } from './gfx.js?v=1798402255';
-import { DEPTH } from './world.js?v=1798402255';
-import { carVsCar, clamp, lerp, sm, wrap } from './vehicle.js?v=1798402255';
-import { save, $ } from './ui.js?v=1798402255';
+import { U, LAYER, lit } from './gfx.js?v=1798495156';
+import { DEPTH } from './world.js?v=1798495156';
+import { carVsCar, clamp, lerp, sm, wrap } from './vehicle.js?v=1798495156';
+import { save, $ } from './ui.js?v=1798495156';
 const { sin, cos, abs, min, max, hypot, atan2, PI, round, random, floor, ceil } = Math, MPH = 2.23694, R = (a, b) => a + random() * (b - a), pick = (a) => a[random() * a.length | 0];
 export const far = (m) => save.units === 'mph' ? round(m * 1.09361 / 5) * 5 + ' yd' : round(m / 5) * 5 + ' m', pace = (v) => round(v * (save.units === 'mph' ? 1 : 1.60934)) + (save.units === 'mph' ? ' mph' : ' km/h');
 

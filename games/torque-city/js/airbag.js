@@ -1,7 +1,7 @@
 // Airbags. The cloth was simulated in Blender: it bursts out of the wheel, catches the driver and goes limp. Here it is played back in the car you drive.
 import * as THREE from 'three';
-import { LAYER, lit } from './gfx.js?v=1798402255';
-import { LIB } from './cars.js?v=1798402255';
+import { LAYER, lit } from './gfx.js?v=1798495156';
+import { LIB } from './cars.js?v=1798495156';
 const { sin, cos, min, max, abs, PI } = Math, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 /** One cushion that follows the simulated cloth. */

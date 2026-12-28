@@ -1,6 +1,6 @@
 // The full map: M opens it. Pick a place for directions, or go there right away.
-import { $, save } from './ui.js?v=1798402255';
-import { bright } from './net.js?v=1798402255';
+import { $, save } from './ui.js?v=1798495156';
+import { bright } from './net.js?v=1798495156';
 const { min, max, abs, hypot, round } = Math, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export const SIGHTS = [['Night Owl Bridge', 165, 600], ['Willow Village', 440, 1080], ['Red Barn Farm', 190, 1200], ['Old Windmill', 60, 1150], ['River Jump', 20, 1040], ['Owl Mountain', -430, 1800], ['Mirror Lake', -40, 1560], ['Lighthouse', 705, 1290], ['Wind Farm', 560, 1420], ['Airfield', 445, 1985], ['Beach Huts', -680, 1070]];
 

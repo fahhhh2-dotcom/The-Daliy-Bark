@@ -1,6 +1,6 @@
 // Photo mode: the world stands still, the camera goes anywhere, and the picture can be saved.
-import { $, save, store, seg } from './ui.js?v=1798402255';
-import { TIMES } from './stage.js?v=1798402255';
+import { $, save, store, seg } from './ui.js?v=1798495156';
+import { TIMES } from './stage.js?v=1798495156';
 const { sin, cos, abs, min, max, hypot, atan2, PI } = Math, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
 
 export class Photo {

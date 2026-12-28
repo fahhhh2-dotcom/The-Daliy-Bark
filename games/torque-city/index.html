@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#0d0e10">
 <link rel="icon" href="../icon-192.png"><link rel="apple-touch-icon" href="../icon-180.png">
 <meta property="og:title" content="Torque City"><meta property="og:description" content="Race, drift and explore a realistic 3D city: story missions, police chases, rivals, and free drive with friends."><meta property="og:type" content="website"><meta property="og:image" content="https://thedailybark.dog/games/torque-city/cover.jpg"><meta name="twitter:card" content="summary_large_image">
-<script>window.ARCADE_NO_BACK = true; window.TQV = "3525ac95"; window.TQB = "1798402255";</script>
+<script>window.ARCADE_NO_BACK = true; window.TQV = "3476829c"; window.TQB = "1798495156";</script>
 <script src="../account.js"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -45,6 +45,8 @@ body[data-screen=load] #load,body[data-screen=pick] #pick,body[data-screen=story
 #owl .dark{display:none;grid-template-columns:auto auto;gap:44px 54px;justify-items:center;justify-content:center}
 #owl[data-s=wait] .dark{display:grid}
 #owl .dark i{width:clamp(74px,9vw,120px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at calc(50% + var(--x,0%)) calc(50% + var(--y,0%)),#050302 0 21%,#ffb01c 24%,#ff7a00 38%,#8a2c00 50%,#1a0700 58%,transparent 62%);box-shadow:0 0 90px 12px rgba(255,120,10,.30);animation:owlblink 4.4s infinite}
+#owl .dark i{justify-self:end}#owl .dark i+i{justify-self:start}
+#owl .dark b{grid-column:1/3;font:800 clamp(28px,7.2vw,72px)/1 "Barlow Condensed","Arial Narrow",sans-serif;letter-spacing:.07em;margin-right:-.07em;text-transform:uppercase;white-space:nowrap;color:#f6f1e7;text-shadow:0 0 44px rgba(255,140,30,.42)}
 #owl .dark p{grid-column:1/3;font:600 clamp(20px,2.4vw,28px)/1.2 "Barlow Condensed","Arial Narrow",sans-serif;color:#cfc7ba;animation:owlpulse 2.2s infinite}
 #owl .skip{align-self:end;justify-self:end;margin:0 calc(28px + var(--sr)) calc(22px + var(--sb)) 0;color:#8b8d90;font-size:17px;opacity:0}
 #owl[data-s=play] .skip{opacity:1;transition:opacity .6s 1.4s}
@@ -53,9 +55,9 @@ body[data-screen=load] #load,body[data-screen=pick] #pick,body[data-screen=story
 .by{display:flex;align-items:center;gap:8px;font-weight:600;font-size:17px;color:var(--dim)}
 .by::before{content:"";width:22px;height:10px;background:radial-gradient(circle at 5px 5px,#111 0 1.6px,#ffab1f 2px 4.4px,transparent 5px),radial-gradient(circle at 17px 5px,#111 0 1.6px,#ffab1f 2px 4.4px,transparent 5px)}
 </style>
-<section id="owl" data-s="try" aria-label="Night Owl Productions">
-  <video playsinline preload="auto" disablepictureinpicture><source src="assets/owl.webm" type="video/webm"><source src="assets/owl.mp4" type="video/mp4"></video>
-  <div class="dark"><i></i><i></i><p>Press any key</p></div>
+<section id="owl" data-s="try" aria-label="Night Owl Games">
+  <video playsinline preload="auto" disablepictureinpicture><source src="assets/nightowl.webm" type="video/webm"><source src="assets/nightowl.mp4" type="video/mp4"></video>
+  <div class="dark"><i></i><i></i><b>Night Owl Games</b><p>Press any key</p></div>
   <p class="skip">Any key to skip</p>
 </section>
 <script>
@@ -85,7 +87,7 @@ body[data-screen=load] #load,body[data-screen=pick] #pick,body[data-screen=story
 </style>
 <section class="screen" id="load">
   <svg class="skyline" viewBox="0 0 1200 220" preserveAspectRatio="none" aria-hidden="true"><path fill="#17171a" d="M0 220V150h60v-30h44v50h30V96h58v44h22V70h16V50h10v20h18v100h26v-62h66v30h20V60l24-22 24 22v90h22V104h50v26h20V30h8V8h6v22h10v140h30V88h60v40h18V66h70v74h22v-44h54v34h26V52h12V34h8v18h22v98h24v-46h70v30h22V84h52v60h24v-28h64v54h40V120h46v100z"/></svg>
-  <p class="by">Night Owl Productions</p>
+  <p class="by">Night Owl Games</p>
   <h1>Torque City</h1>
   <div class="bar"><i id="bar"></i></div>
   <p id="loadmsg">Loading the city</p>
@@ -409,6 +411,6 @@ body.touch #clock{left:calc(14px + var(--sl));width:112px;bottom:auto;top:calc(1
 </div>
 
 <script type="importmap">{"imports":{"three":"./js/lib/three.module.min.js","three/addons/":"./js/lib/"}}</script>
-<script type="module" src="js/main.js?v=1798402255"></script>
+<script type="module" src="js/main.js?v=1798495156"></script>
 </body>
 </html>
